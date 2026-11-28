@@ -1786,16 +1786,6 @@ def vault_cmd(rest):
         print()
 
 
-
-
-AISAYS = [
-    "no brain in here yet, but the eyes work",
-    "the smart part comes later. reading is free though",
-    "i can read. thinking is scheduled for a later update",
-    "poking through the folder for now, real ai later",
-]
-
-
 def ai_summary(data):
     lines = []
     if type(data) != dict:
@@ -1918,30 +1908,55 @@ def ai_send(names):
     else:
         print(" " + D + "picked " + str(len(names)) + " files: " + C + ", ".join(names) + R)
     print()
-    if os.path.exists("Ai.py"):
-        py = "python" if os.name == "nt" else "python3"
-        args = ""
+    try:
+        import ai
+        got = ai.start(names)
+    except Exception as e:
+        print(" " + tag("warn") + " couldn't load ai.py (" + str(e) + ")")
+        print(" " + D + "is it sitting next to the main file? reading straight instead..." + R)
         for name in names:
-            args = args + " " + name
-        print(" " + D + "handing the files over to Ai.py..." + R)
-        try:
-            os.system(py + " Ai.py" + args)
-        except:
-            print(" " + RD + "couldn't launch Ai.py. weird" + R)
-        print(" " + D + "back from Ai.py" + R)
+            ai_read_one(name)
         print()
         return
-    print(" " + Y + "Ai.py isn't a thing yet, that's the next update" + R)
-    print(" " + D + "these would be sent over: " + C + ", ".join(names) + R)
-    print(" " + D + "so i'll just read them out myself for now..." + R)
-    for name in names:
-        ai_read_one(name)
+    print(" " + D + "ai read " + str(len(got["files"])) + " file(s) and sent this back:" + R)
+    print()
+    print("  " + W + "ai plan" + R)
+    print("  " + D + ("" * 52) + R)
+    for step in got["plan"]:
+        col = G if step["note"].startswith("ready") else Y
+        print("  " + D + str(step["num"]).rjust(2) + "." + R + " " + W + step["name"][:30] + R + "  " + col + step["note"] + R)
+    print("  " + D + ("" * 52) + R)
+    print()
+    nready = len(got["ready"])
+    nall = len(got["plan"])
+    if nall == 0:
+        print(" " + tag("warn") + " the ai got nothing back")
+    elif nready == nall:
+        print(" " + tag("ok") + " " + str(nready) + "/" + str(nall) + " files good, the ai holds all of it now")
+    elif nready == 0:
+        print(" " + tag("warn") + " none of the files came back readable")
+    else:
+        print(" " + tag("info") + " " + str(nready) + "/" + str(nall) + " files came back readable")
+    print()
+    print("  " + D + "what the ai is holding:" + R)
+    print()
+    for f in got["files"]:
+        if f["ok"] and type(f["data"]) == dict:
+            keys = []
+            for k in f["data"]:
+                keys.append(k)
+            print("   " + C + f["name"] + R + D + " -> " + ", ".join(keys[:6]) + R)
+        elif f["ok"] and type(f["data"]) == list:
+            print("   " + C + f["name"] + R + D + " -> list of " + str(len(f["data"])) + " things" + R)
+        elif f["ok"]:
+            print("   " + C + f["name"] + R + D + " -> " + type(f["data"]).__name__ + R)
+        else:
+            print("   " + Y + f["name"] + R + D + " -> nothing, " + f["error"] + R)
     print()
 
 
 def cmd_ai(rest):
     print()
-    print(" " + Y + pick(AISAYS) + R)
     rest = rest.strip()
     files = []
     try:
