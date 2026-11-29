@@ -622,7 +622,7 @@ def helpcmd():
     kv("wayback", D + "does the archive have it" + R)
     kv("save", D + "last result -> json * " + C + "last" + R + D + " shows it" + R)
     kv("vault", D + "everything grabbed piles up here * " + C + "vault" + R + D + " writes " + C + "flint_vault.json" + R)
-    kv("ai", D + "pick saved json files * " + C + "ai" + R + D + " then pick 3,5,4,7 or all * they go to Ai.py" + R)
+    kv("ai", D + "pick 3,5,4,7 or all * opens ai mode * " + C + "AI --help" + R + D + " inside, exit leaves" + R)
     kv("theme", D + "dark * light * mono, recolors everything live" + R)
     print()
     print("  " + D + "tricks: " + C + "search b0b only github,steam" + R + D + " * " + C + "search b0b fast" + R + D + " * " + C + "phone codes" + R)
@@ -1898,9 +1898,9 @@ def ai_pick(files, pickn):
     return picked
 
 
-def ai_send(names):
+def ai_mode(names):
     if len(names) == 0:
-        print(" " + tag("meh") + " nothing got picked, so nothing to send")
+        print(" " + tag("meh") + " nothing got picked, so nothing to open")
         print()
         return
     if len(names) == 1:
@@ -1918,41 +1918,31 @@ def ai_send(names):
             ai_read_one(name)
         print()
         return
-    print(" " + D + "ai read " + str(len(got["files"])) + " file(s) and sent this back:" + R)
+    for ln in got["lines"]:
+        print(" " + ln)
     print()
-    print("  " + W + "ai plan" + R)
-    print("  " + D + ("" * 52) + R)
-    for step in got["plan"]:
-        col = G if step["note"].startswith("ready") else Y
-        print("  " + D + str(step["num"]).rjust(2) + "." + R + " " + W + step["name"][:30] + R + "  " + col + step["note"] + R)
-    print("  " + D + ("" * 52) + R)
-    print()
-    nready = len(got["ready"])
-    nall = len(got["plan"])
-    if nall == 0:
-        print(" " + tag("warn") + " the ai got nothing back")
-    elif nready == nall:
-        print(" " + tag("ok") + " " + str(nready) + "/" + str(nall) + " files good, the ai holds all of it now")
-    elif nready == 0:
-        print(" " + tag("warn") + " none of the files came back readable")
-    else:
-        print(" " + tag("info") + " " + str(nready) + "/" + str(nall) + " files came back readable")
-    print()
-    print("  " + D + "what the ai is holding:" + R)
-    print()
-    for f in got["files"]:
-        if f["ok"] and type(f["data"]) == dict:
-            keys = []
-            for k in f["data"]:
-                keys.append(k)
-            print("   " + C + f["name"] + R + D + " -> " + ", ".join(keys[:6]) + R)
-        elif f["ok"] and type(f["data"]) == list:
-            print("   " + C + f["name"] + R + D + " -> list of " + str(len(f["data"])) + " things" + R)
-        elif f["ok"]:
-            print("   " + C + f["name"] + R + D + " -> " + type(f["data"]).__name__ + R)
-        else:
-            print("   " + Y + f["name"] + R + D + " -> nothing, " + f["error"] + R)
-    print()
+    while True:
+        try:
+            a = input(" " + Y + "ai" + R + D + " > " + R).strip()
+        except EOFError:
+            print()
+            break
+        except KeyboardInterrupt:
+            print()
+            break
+        if a.lower() in ("exit", "quit", "q", "back"):
+            print(" " + D + "ai mode off, back to the terminal" + R)
+            print()
+            break
+        if a == "":
+            continue
+        try:
+            out = ai.run_cmd(a, got["files"])
+        except Exception as e:
+            out = ["[ai] choked on that one (" + str(e) + ")"]
+        for ln in out:
+            print(" " + ln)
+        print()
 
 
 def cmd_ai(rest):
@@ -1968,7 +1958,7 @@ def cmd_ai(rest):
             files.append(name)
     files.sort()
     if rest != "" and rest.endswith(".json") and rest in files:
-        ai_send([rest])
+        ai_mode([rest])
         return
     if len(files) == 0:
         print(" no json files lying around yet. run a " + C + "search" + R + ", " + C + "deep" + R + " or " + C + "vault" + R + " first, or " + C + "save" + R)
@@ -2013,7 +2003,7 @@ def cmd_ai(rest):
     names = []
     for n in picked:
         names.append(files[n - 1])
-    ai_send(names)
+    ai_mode(names)
 
 
 def save_results(rest):
