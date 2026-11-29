@@ -1,6 +1,15 @@
 import os
 import json
 
+CY = "\033[96m"
+CG = "\033[92m"
+CW = "\033[97m"
+CB = "\033[1;97m"
+CYL = "\033[93m"
+CRD = "\033[91m"
+CD = "\033[90m"
+CX = "\033[0m"
+
 
 def read_one(path):
     try:
@@ -25,6 +34,16 @@ def read_all(paths):
     return all_files
 
 
+def note_of(f):
+    if f["ok"] and type(f["data"]) == dict:
+        return CG + "ready, " + str(len(f["data"])) + " keys found" + CX
+    if f["ok"] and type(f["data"]) == list:
+        return CG + "ready, " + str(len(f["data"])) + " items found" + CX
+    if f["ok"]:
+        return CG + "ready, data found" + CX
+    return CYL + "bad file, " + f["error"] + CX
+
+
 def kind_of_osint(data):
     if type(data) != dict:
         return "not an osint file, it's just " + type(data).__name__
@@ -44,38 +63,32 @@ def kind_of_osint(data):
 
 
 def open_lines(files):
-    lines = []
     good = 0
     for f in files:
         if f["ok"]:
             good = good + 1
-    lines.append("[ai] mode on. holding " + str(len(files)) + " file(s), " + str(good) + " readable")
+    lines = []
+    lines.append(CD + "" + CX + " " + CY + CB + "AI MODE" + CX + " " + CD + "" + CX)
+    lines.append(CD + "holding " + CX + CG + str(len(files)) + CX + CD + " file(s), " + CX + CG + str(good) + CX + CD + " readable" + CX)
     lines.append("")
-    lines.append("the plan:")
+    lines.append(CW + "the plan:" + CX)
     num = 1
     for f in files:
-        if f["ok"] and type(f["data"]) == dict:
-            note = "ready, " + str(len(f["data"])) + " keys found"
-        elif f["ok"] and type(f["data"]) == list:
-            note = "ready, " + str(len(f["data"])) + " items found"
-        elif f["ok"]:
-            note = "ready, data found"
-        else:
-            note = "bad file, " + f["error"]
-        lines.append("  " + str(num) + ". " + f["name"] + "  ->  " + note)
+        lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
         num = num + 1
     lines.append("")
-    lines.append("AI --help shows what i can do. exit leaves.")
+    lines.append(CD + "AI --help shows what i can do. exit leaves." + CX)
     return lines
 
 
 def help_lines():
     lines = []
-    lines.append("[ai] what i can do:")
-    lines.append("  AI --help          this list")
-    lines.append("  check --file <n>   says if file number n is an osint file or not")
-    lines.append("  risk               reads every file and draws the risk graph")
-    lines.append("  exit               leave ai mode, back to the terminal")
+    lines.append(CY + CB + "[ai]" + CX + " " + CW + "what i can do:" + CX)
+    lines.append("  " + CY + "AI --help" + CX + "          " + CD + "this list" + CX)
+    lines.append("  " + CY + "check --file <n>" + CX + "   " + CD + "says if file number n is an osint file or not" + CX)
+    lines.append("  " + CY + "target -- <name>" + CX + "   " + CD + "scans every json here, keeps only that person's files" + CX)
+    lines.append("  " + CY + "risk" + CX + "               " + CD + "reads every file and draws the risk graph" + CX)
+    lines.append("  " + CY + "exit" + CX + "               " + CD + "leave ai mode, back to the terminal" + CX)
     return lines
 
 
@@ -88,20 +101,20 @@ def check_lines(text, files):
             raw = bits[i + 1]
         i = i + 1
     if raw == "":
-        return ["[check] no file number in there. like: check --file 2"]
+        return [CD + "[check]" + CX + " " + CYL + "no file number in there. like: " + CX + CY + "check --file 2" + CX]
     digits = ""
     for ch in raw:
         if ch.isdigit():
             digits = digits + ch
     if digits == "":
-        return ["[check] that's not a number. like: check --file 2"]
+        return [CD + "[check]" + CX + " " + CYL + "that's not a number. like: " + CX + CY + "check --file 2" + CX]
     n = int(digits)
     if n < 1 or n > len(files):
-        return ["[check] no file " + str(n) + " in here, i only hold " + str(len(files))]
+        return [CD + "[check]" + CX + " " + CYL + "no file " + str(n) + " in here, i only hold " + CX + CY + str(len(files)) + CX]
     f = files[n - 1]
     if not f["ok"]:
-        return ["[check] " + f["name"] + " can't even be read, " + f["error"]]
-    return ["[check] " + f["name"] + " is " + kind_of_osint(f["data"])]
+        return [CD + "[check]" + CX + " " + CY + f["name"] + CX + " " + CYL + "can't even be read, " + f["error"] + CX]
+    return [CD + "[check]" + CX + " " + CY + f["name"] + CX + " is " + CG + kind_of_osint(f["data"]) + CX]
 
 
 def bar_of(pts, maxpts):
@@ -110,7 +123,15 @@ def bar_of(pts, maxpts):
         filled = int(round(20 * pts / maxpts))
     if filled > 20:
         filled = 20
-    return "[" + ("#" * filled) + ("." * (20 - filled)) + "]"
+    ratio = 0
+    if maxpts > 0:
+        ratio = pts / maxpts
+    col = CG
+    if ratio >= 0.66:
+        col = CRD
+    elif ratio >= 0.34:
+        col = CYL
+    return "[" + col + ("#" * filled) + CX + CD + ("." * (20 - filled)) + CX + "]"
 
 
 def risk_lines(files):
@@ -202,42 +223,180 @@ def risk_lines(files):
     for r in rows:
         total = total + r[1]
     if total == 0:
-        return ["[risk] nothing readable to score. feed me some osint files first"]
+        return [CD + "[risk]" + CX + " " + CYL + "nothing readable to score. feed me some osint files first" + CX]
     if total >= 80:
-        verdict = "very high, most of this person is an open book"
+        verdict = CRD + CB + "very high, most of this person is an open book" + CX
     elif total >= 50:
-        verdict = "high, a lot of them is findable with plain searching"
+        verdict = CRD + "high, a lot of them is findable with plain searching" + CX
     elif total >= 20:
-        verdict = "medium, some doors are open but not all"
+        verdict = CYL + "medium, some doors are open but not all" + CX
     else:
-        verdict = "low, only little bits stick out"
+        verdict = CG + "low, only little bits stick out" + CX
     lines = []
-    lines.append("[risk] the risk graph, built from every file i'm holding:")
+    lines.append(CD + "[risk]" + CX + " " + CW + "the risk graph, built from every file i'm holding:" + CX)
     lines.append("")
     for r in rows:
-        lines.append("  " + r[0].ljust(16) + bar_of(r[1], r[2]) + " " + str(r[1]).rjust(2) + "/" + str(r[2]) + "  " + r[3])
+        lines.append("  " + CW + r[0].ljust(16) + CX + bar_of(r[1], r[2]) + " " + CD + str(r[1]).rjust(2) + "/" + str(r[2]) + CX + "  " + CD + r[3] + CX)
     lines.append("")
-    lines.append("  overall        " + bar_of(total, 100) + " " + str(total) + "/100")
+    lines.append("  " + CW + "overall".ljust(16) + CX + bar_of(total, 100) + " " + CD + str(total) + "/100" + CX)
     lines.append("")
-    lines.append("[risk] verdict: " + verdict)
+    lines.append(CD + "[risk] verdict: " + CX + verdict)
+    return lines
+
+
+def parse_name(text):
+    bits = text.split()
+    bits = bits[1:]
+    name_bits = []
+    for b in bits:
+        if b != "--":
+            name_bits.append(b)
+    return " ".join(name_bits).strip()
+
+
+def known_names(files):
+    names = []
+    for f in files:
+        if f["ok"] and type(f["data"]) == dict:
+            u = f["data"].get("user")
+            n = f["data"].get("name")
+            for v in (u, n):
+                if v and str(v) not in names:
+                    names.append(str(v))
+    return names
+
+
+def folder_names():
+    try:
+        everything = os.listdir(".")
+    except Exception:
+        return []
+    cand = []
+    for f in everything:
+        if f.endswith(".json") and os.path.isfile(f):
+            cand.append(f)
+    cand.sort()
+    boxes = read_all(cand)
+    return known_names(boxes)
+
+
+def find_name_files(name):
+    want = name.strip().lower().replace(" ", "_")
+    if want == "":
+        return []
+    try:
+        everything = os.listdir(".")
+    except Exception:
+        everything = []
+    cand = []
+    for f in everything:
+        if f.endswith(".json") and os.path.isfile(f):
+            cand.append(f)
+    cand.sort()
+    picked = []
+    for f in cand:
+        box = read_one(f)
+        stem = os.path.basename(f)[:-5].lower()
+        hit = False
+        if want in stem:
+            hit = True
+        if box["ok"] and type(box["data"]) == dict:
+            who1 = str(box["data"].get("user", "")).lower().replace(" ", "_")
+            who2 = str(box["data"].get("name", "")).lower().replace(" ", "_")
+            if who1 == want or who2 == want:
+                hit = True
+            if who1 != "" and want in who1:
+                hit = True
+            if who2 != "" and want in who2:
+                hit = True
+        if hit:
+            picked.append(box)
+    return picked
+
+
+def target_lines(name, files):
+    lines = []
+    if name == "":
+        lines.append(CD + "[target]" + CX + " " + CYL + "tell me who to lock onto. like: " + CX + CY + "target -- bob" + CX)
+        names = known_names(files)
+        if len(names) > 0:
+            lines.append(CD + "names in the files i hold: " + CX + CY + ", ".join(names) + CX)
+        return lines
+    found = find_name_files(name)
+    if len(found) == 0:
+        lines.append(CD + "[target]" + CX + " " + CYL + "no files for " + CX + CY + name + CYL + " in this folder" + CX)
+        names = folder_names()
+        if len(names) > 0:
+            lines.append(CD + "but i can see these names: " + CX + CY + ", ".join(names) + CX)
+        return lines
+    lines.append(CD + "[target]" + CX + " locked onto " + CY + CB + name + CX + CD + ", holding " + CX + CG + str(len(found)) + CX + CD + " file(s) now:" + CX)
+    num = 1
+    for f in found:
+        lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
+        num = num + 1
+    lines.append(CD + "the rest is out of the way. " + CY + "risk" + CX + CD + " and " + CY + "check --file" + CX + CD + " now run on these only" + CX)
     return lines
 
 
 def run_cmd(text, files):
     t = text.strip().lower()
     if t == "":
-        return []
+        return {"lines": [], "name": None, "files": None}
     if t in ("help", "--help", "-h", "ai --help", "ai -h"):
-        return help_lines()
+        return {"lines": help_lines(), "name": None, "files": None}
     if t.startswith("check"):
-        return check_lines(text, files)
+        return {"lines": check_lines(text, files), "name": None, "files": None}
     if t in ("risk", "risk graph", "riskgraph"):
-        return risk_lines(files)
-    return ["[ai] don't know that one. AI --help shows what i can do"]
+        return {"lines": risk_lines(files), "name": None, "files": None}
+    if t.startswith("target"):
+        name = parse_name(text)
+        found = find_name_files(name) if name != "" else []
+        if name != "" and len(found) > 0:
+            return {"lines": target_lines(name, files), "name": name.strip(), "files": found}
+        return {"lines": target_lines(name, files), "name": None, "files": None}
+    return {"lines": [CD + "[ai]" + CX + " " + CYL + "don't know that one. " + CX + CY + "AI --help" + CYL + " shows what i can do" + CX], "name": None, "files": None}
+
+
+def run_mode(names):
+    got = start(names)
+    for ln in got["lines"]:
+        print(" " + ln)
+    print()
+    cur = ""
+    files = got["files"]
+    while True:
+        try:
+            if cur == "":
+                a = input(" " + CY + "AI" + CX + CD + " > " + CX).strip()
+            else:
+                a = input(" " + CY + "AI" + CX + CY + " " + cur + CX + CD + " > " + CX).strip()
+        except EOFError:
+            print()
+            break
+        except KeyboardInterrupt:
+            print()
+            break
+        if a.lower() in ("exit", "quit", "q", "back"):
+            print(" " + CD + "ai mode off, back to the terminal" + CX)
+            print()
+            break
+        if a == "":
+            continue
+        try:
+            res = run_cmd(a, files)
+        except Exception as e:
+            res = {"lines": [CD + "[ai]" + CX + " " + CYL + "choked on that one (" + str(e) + ")" + CX], "name": None, "files": None}
+        for ln in res["lines"]:
+            print(" " + ln)
+        if res.get("name"):
+            cur = res["name"]
+        if res.get("files") is not None:
+            files = res["files"]
+        print()
 
 
 def start(paths):
     if len(paths) == 0:
-        return {"files": [], "lines": ["[ai] got handed no files at all"]}
+        return {"files": [], "lines": [CD + "[ai]" + CX + " " + CYL + "got handed no files at all" + CX]}
     all_files = read_all(paths)
     return {"files": all_files, "lines": open_lines(all_files)}
