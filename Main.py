@@ -1929,38 +1929,12 @@ def ai_mode(names):
         print()
         return
     try:
-        got = mod.start(names)
+        mod.run_mode(names)
     except Exception as e:
-        print(" " + tag("warn") + " AI.py loaded but it's not the right one (" + str(e) + ")")
-        print(" " + D + "the copy next to Main.py might be empty or an old one. reading straight instead..." + R)
+        print(" " + tag("warn") + " AI.py loaded but crashed (" + str(e) + ")")
+        print(" " + D + "reading the files straight instead..." + R)
         for name in names:
             ai_read_one(name)
-        print()
-        return
-    for ln in got["lines"]:
-        print(" " + ln)
-    print()
-    while True:
-        try:
-            a = input(" " + Y + "ai" + R + D + " > " + R).strip()
-        except EOFError:
-            print()
-            break
-        except KeyboardInterrupt:
-            print()
-            break
-        if a.lower() in ("exit", "quit", "q", "back"):
-            print(" " + D + "ai mode off, back to the terminal" + R)
-            print()
-            break
-        if a == "":
-            continue
-        try:
-            out = mod.run_cmd(a, got["files"])
-        except Exception as e:
-            out = ["[ai] choked on that one (" + str(e) + ")"]
-        for ln in out:
-            print(" " + ln)
         print()
 
 
