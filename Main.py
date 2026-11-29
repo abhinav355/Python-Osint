@@ -1908,12 +1908,31 @@ def ai_mode(names):
     else:
         print(" " + D + "picked " + str(len(names)) + " files: " + C + ", ".join(names) + R)
     print()
+    mod = None
+    why = ""
     try:
-        import ai
-        got = ai.start(names)
+        import AI
+        mod = AI
     except Exception as e:
-        print(" " + tag("warn") + " couldn't load ai.py (" + str(e) + ")")
-        print(" " + D + "is it sitting next to the main file? reading straight instead..." + R)
+        why = str(e)
+    if mod == None:
+        try:
+            import ai
+            mod = ai
+        except Exception as e:
+            why = str(e)
+    if mod == None:
+        print(" " + tag("warn") + " couldn't load AI.py (" + why + ")")
+        print(" " + D + "is it sitting next to Main.py? reading straight instead..." + R)
+        for name in names:
+            ai_read_one(name)
+        print()
+        return
+    try:
+        got = mod.start(names)
+    except Exception as e:
+        print(" " + tag("warn") + " AI.py loaded but it's not the right one (" + str(e) + ")")
+        print(" " + D + "the copy next to Main.py might be empty or an old one. reading straight instead..." + R)
         for name in names:
             ai_read_one(name)
         print()
@@ -1937,7 +1956,7 @@ def ai_mode(names):
         if a == "":
             continue
         try:
-            out = ai.run_cmd(a, got["files"])
+            out = mod.run_cmd(a, got["files"])
         except Exception as e:
             out = ["[ai] choked on that one (" + str(e) + ")"]
         for ln in out:
