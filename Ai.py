@@ -1,5 +1,8 @@
 import os
 import json
+import shutil
+import sys
+import time
 
 CY = "\033[96m"
 CG = "\033[92m"
@@ -87,6 +90,7 @@ def help_lines():
     lines.append("  " + CY + "AI --help" + CX + "          " + CD + "this list" + CX)
     lines.append("  " + CY + "check --file <n>" + CX + "   " + CD + "says if file number n is an osint file or not" + CX)
     lines.append("  " + CY + "target -- <name>" + CX + "   " + CD + "scans every json here, keeps only that person's files" + CX)
+    lines.append("  " + CY + "menu" + CX + "               " + CD + "opens the research menu, arrows to move, enter runs" + CX)
     lines.append("  " + CY + "risk" + CX + "               " + CD + "reads every file and draws the risk graph" + CX)
     lines.append("  " + CY + "exit" + CX + "               " + CD + "leave ai mode, back to the terminal" + CX)
     return lines
@@ -280,23 +284,23 @@ def folder_names():
     return known_names(boxes)
 
 
-def find_name_files(name):
+def find_name_paths(name):
     want = name.strip().lower().replace(" ", "_")
     if want == "":
         return []
-    try:
-        everything = os.listdir(".")
-    except Exception:
-        everything = []
-    cand = []
-    for f in everything:
-        if f.endswith(".json") and os.path.isfile(f):
-            cand.append(f)
-    cand.sort()
+    paths = []
+    for root, dirs, names in os.walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for f in names:
+            if f.endswith(".json"):
+                paths.append(os.path.join(root, f))
+    paths.sort()
     picked = []
-    for f in cand:
-        box = read_one(f)
-        stem = os.path.basename(f)[:-5].lower()
+    for path in paths:
+        stem = os.path.basename(path)[:-5].lower()
+        if stem.startswith("research_"):
+            continue
+        box = read_one(path)
         hit = False
         if want in stem:
             hit = True
@@ -310,7 +314,14 @@ def find_name_files(name):
             if who2 != "" and want in who2:
                 hit = True
         if hit:
-            picked.append(box)
+            picked.append(path)
+    return picked
+
+
+def find_name_files(name):
+    picked = []
+    for path in find_name_paths(name):
+        picked.append(read_one(path))
     return picked
 
 
@@ -338,6 +349,433 @@ def target_lines(name, files):
     return lines
 
 
+MENU_ROWS = [
+    ["identity builder", "pulls every name, username, email and phone into one profile"],
+    ["site map", "every site and platform where the person shows up"],
+    ["timeline", "sorts all the saved events by time"],
+    ["link digger", "digs out every link and which domains they point at"],
+    ["cross match", "finds the same person repeated across files"],
+    ["auto research", "builds its own plan, runs everything, arranges the folder"],
+]
+
+
+def draw_menu(name, sel):
+    who = name if name != "" else "no target yet"
+    print(CD + "" + CX + " " + CY + CB + "RESEARCH MENU" + CX + " " + CD + "" + CX)
+    print(CD + "target: " + CX + CY + who + CX + CD + "  * arrows move * enter runs * q leaves" + CX)
+    i = 0
+    for row in MENU_ROWS:
+        num = str(i + 1)
+        if i == sel:
+            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "- " + row[1] + CX)
+        else:
+            print(" " + CD + "  " + num + ". " + row[0] + " - " + row[1] + CX)
+        i = i + 1
+
+
+def erase_menu():
+    print("\033[8A\033[J", end="")
+
+    
+def read_key():
+    try:
+        import msvcrt
+        ch = msvcrt.getwch()
+        if ch in ("\r", "\n"):
+            return "enter"
+        if ch == "\x03":
+            return "quit"
+        if ch in ("\x00", "\xe0"):
+            ch2 = msvcrt.getwch()
+            if ch2 == "H":
+                return "up"
+            if ch2 == "P":
+                return "down"
+            return "other"
+        return ch
+    except ImportError:
+        pass
+    try:
+        import termios
+        import tty
+        old = termios.tcgetattr(0)
+        tty.setraw(0)
+        try:
+            ch = sys.stdin.read(1)
+            if ch == "\x1b":
+                ch2 = sys.stdin.read(1)
+                if ch2 == "[":
+                    ch3 = sys.stdin.read(1)
+                    if ch3 == "A":
+                        return "up"
+                    if ch3 == "B":
+                        return "down"
+                    return "other"
+                return "other"
+            if ch in ("\r", "\n"):
+                return "enter"
+            if ch == "\x03":
+                return "quit"
+            return ch
+        finally:
+            termios.tcsetattr(0, termios.TCSADRAIN, old)
+    except Exception:
+        pass
+    line = sys.stdin.readline().strip()
+    if line == "":
+        return "quit"
+    return line
+
+
+def run_menu(name):
+    sel = 0
+    while True:
+        draw_menu(name, sel)
+        key = read_key()
+        erase_menu()
+        if key == "up":
+            sel = (sel - 1) % len(MENU_ROWS)
+            continue
+        if key == "down":
+            sel = (sel + 1) % len(MENU_ROWS)
+            continue
+        if key in ("quit", "q", "Q"):
+            return None
+        if key == "enter":
+            return sel + 1
+        if key in ("1", "2", "3", "4", "5", "6"):
+            return int(key)
+
+        
+def all_data(files):
+    dicts = []
+    for f in files:
+        if f["ok"] and type(f["data"]) == dict:
+            dicts.append((f["name"], f["data"]))
+    return dicts
+
+
+def uniq_add(pile, val):
+    if val and str(val) not in pile:
+        pile.append(str(val))
+
+        
+def alg_identity(files):
+    users = []
+    names = []
+    emails = []
+    phones = []
+    shapes = []
+    nfiles = 0
+    for fname, d in all_data(files):
+        nfiles = nfiles + 1
+        if "items" in d and type(d["items"]) == dict:
+            piles = d["items"]
+            for p in piles.get("sweeps", []):
+                uniq_add(users, p.get("user"))
+            for p in piles.get("phones", []):
+                uniq_add(phones, p.get("number"))
+            for p in piles.get("emails", []):
+                uniq_add(emails, p.get("addr"))
+            for p in piles.get("plans", []):
+                uniq_add(names, p.get("name"))
+        uniq_add(users, d.get("user"))
+        uniq_add(names, d.get("name"))
+        uniq_add(emails, d.get("addr"))
+        uniq_add(phones, d.get("number"))
+        for s in d.get("shapes", []):
+            uniq_add(shapes, s)
+    lines = []
+    lines.append(CD + " " + CX + CW + "identity builder" + CX + CD + " " + CX)
+    if len(names) == 0:
+        lines.append("  " + CD + "name(s): none on record" + CX)
+    else:
+        lines.append("  " + CD + "name(s): " + CX + CG + ", ".join(names) + CX)
+    if len(users) == 0:
+        lines.append("  " + CD + "username(s): none on record" + CX)
+    else:
+        lines.append("  " + CD + "username(s): " + CX + CG + ", ".join(users) + CX)
+    if len(emails) == 0:
+        lines.append("  " + CD + "email(s): none on record" + CX)
+    else:
+        lines.append("  " + CD + "email(s): " + CX + CG + ", ".join(emails) + CX)
+    if len(phones) == 0:
+        lines.append("  " + CD + "phone(s): none on record" + CX)
+    else:
+        lines.append("  " + CD + "phone(s): " + CX + CG + ", ".join(phones) + CX)
+    if len(shapes) == 0:
+        lines.append("  " + CD + "alias shapes: none" + CX)
+    else:
+        lines.append("  " + CD + "alias shapes: " + CX + CY + ", ".join(shapes) + CX)
+    lines.append("  " + CD + "built from " + str(nfiles) + " file(s)" + CX)
+    findings = {"names": names, "users": users, "emails": emails, "phones": phones, "shapes": shapes}
+    return "identity builder", findings, lines
+
+
+def alg_sites(files):
+    sites = {}
+    for fname, d in all_data(files):
+        if "items" in d and type(d["items"]) == dict:
+            for p in d["items"].get("sweeps", []):
+                for r in p.get("found", []):
+                    if type(r) == list and len(r) > 0:
+                        sites[str(r[0])] = sites.get(str(r[0]), 0) + 1
+        for r in d.get("found", []):
+            if type(r) == list and len(r) > 0:
+                sites[str(r[0])] = sites.get(str(r[0]), 0) + 1
+        for r in d.get("site_hits", []):
+            if type(r) == list and len(r) > 0:
+                sites[str(r[0])] = sites.get(str(r[0]), 0) + 1
+    lines = []
+    lines.append(CD + " " + CX + CW + "site map" + CX + CD + " " + CX)
+    if len(sites) == 0:
+        lines.append("  " + CD + "no site hits in these files" + CX)
+    else:
+        for s in sites:
+            lines.append("  " + CY + s + CX + CD + " - " + CX + CG + str(sites[s]) + " hit(s)" + CX)
+        lines.append("  " + CD + str(len(sites)) + " site(s) total" + CX)
+    return "site map", sites, lines
+
+
+def alg_timeline(files):
+    events = []
+    for fname, d in all_data(files):
+        if "items" in d and type(d["items"]) == dict:
+            piles = d["items"]
+            for p in piles.get("sweeps", []):
+                events.append([str(p.get("when") or "unknown time"), "sweep of " + str(p.get("user", "?"))])
+            for p in piles.get("phones", []):
+                events.append([str(p.get("when") or "unknown time"), "phone check of " + str(p.get("number", "?"))])
+            for p in piles.get("emails", []):
+                events.append([str(p.get("when") or "unknown time"), "email check of " + str(p.get("addr", "?"))])
+            for p in piles.get("plans", []):
+                events.append([str(p.get("when") or "unknown time"), "deep plan for " + str(p.get("name", "?"))])
+        if "user" in d and "found" in d:
+            events.append([str(d.get("when") or "unknown time"), "sweep of " + str(d.get("user", "?"))])
+        if "number" in d:
+            events.append([str(d.get("when") or "unknown time"), "phone check of " + str(d.get("number", "?"))])
+        if "addr" in d:
+            events.append([str(d.get("when") or "unknown time"), "email check of " + str(d.get("addr", "?"))])
+        if "name" in d and "steps" in d:
+            events.append([str(d.get("when") or "unknown time"), "deep plan for " + str(d.get("name", "?"))])
+        if "q" in d and "got" in d:
+            events.append([str(d.get("when") or "unknown time"), "web search for \"" + str(d.get("q", "?")) + "\""])
+    events.sort(key=lambda e: e[0])
+    lines = []
+    lines.append(CD + " " + CX + CW + "timeline" + CX + CD + " " + CX)
+    if len(events) == 0:
+        lines.append("  " + CD + "no events with times in these files" + CX)
+    for e in events:
+        lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
+    findings = {"events": events}
+    return "timeline", findings, lines
+
+
+def alg_links(files):
+    urls = []
+    for fname, d in all_data(files):
+        if "items" in d and type(d["items"]) == dict:
+            piles = d["items"]
+            for p in piles.get("plans", []):
+                for r in p.get("links", []):
+                    if type(r) == list and len(r) > 1:
+                        urls.append(str(r[1]))
+            for p in piles.get("web", []):
+                if type(p) == list and len(p) > 1:
+                    urls.append(str(p[1]))
+                elif type(p) == dict and p.get("url"):
+                    urls.append(str(p.get("url")))
+        for r in d.get("links", []):
+            if type(r) == list and len(r) > 1:
+                urls.append(str(r[1]))
+        for r in d.get("got", []):
+            if type(r) == list and len(r) > 1:
+                urls.append(str(r[1]))
+    doms = {}
+    for u in urls:
+        bits = u.split("/")
+        dom = u
+        if len(bits) > 2:
+            dom = bits[2]
+        doms[dom] = doms.get(dom, 0) + 1
+    lines = []
+    lines.append(CD + " " + CX + CW + "link digger" + CX + CD + " " + CX)
+    if len(urls) == 0:
+        lines.append("  " + CD + "no links saved in these files" + CX)
+    else:
+        for dom in doms:
+            lines.append("  " + CY + dom + CX + CD + " - " + CX + CG + str(doms[dom]) + " link(s)" + CX)
+        lines.append("  " + CD + str(len(urls)) + " link(s) over " + str(len(doms)) + " domain(s)" + CX)
+    findings = {"urls": urls, "domains": doms}
+    return "link digger", findings, lines
+
+
+def alg_match(files):
+    marks = {}
+    for fname, d in all_data(files):
+        vals = []
+        if d.get("user"):
+            vals.append(("user", d.get("user")))
+        if d.get("name"):
+            vals.append(("name", d.get("name")))
+        if d.get("addr"):
+            vals.append(("email", d.get("addr")))
+        if d.get("number"):
+            vals.append(("phone", d.get("number")))
+        for s in d.get("shapes", []):
+            vals.append(("shape", s))
+        if "items" in d and type(d["items"]) == dict:
+            piles = d["items"]
+            for p in piles.get("sweeps", []):
+                if p.get("user"):
+                    vals.append(("user", p.get("user")))
+            for p in piles.get("phones", []):
+                if p.get("number"):
+                    vals.append(("phone", p.get("number")))
+            for p in piles.get("emails", []):
+                if p.get("addr"):
+                    vals.append(("email", p.get("addr")))
+        for kind, v in vals:
+            key = kind + ":" + str(v).lower()
+            if key not in marks:
+                marks[key] = []
+            if fname not in marks[key]:
+                marks[key].append(fname)
+    repeats = {}
+    for key in marks:
+        if len(marks[key]) > 1:
+            repeats[key] = marks[key]
+    lines = []
+    lines.append(CD + " " + CX + CW + "cross match" + CX + CD + " " + CX)
+    if len(repeats) == 0:
+        lines.append("  " + CD + "no identifier shows up in more than one file" + CX)
+    for key in repeats:
+        bits = key.split(":", 1)
+        lines.append("  " + CY + bits[1] + CX + CD + " (" + bits[0] + ") shows up in " + CX + CG + str(len(repeats[key])) + " file(s)" + CX)
+    return "cross match", repeats, lines
+
+
+ALGS = [
+    ("identity builder", alg_identity),
+    ("site map", alg_sites),
+    ("timeline", alg_timeline),
+    ("link digger", alg_links),
+    ("cross match", alg_match),
+]
+
+
+def safe_name(name):
+    return name.strip().lower().replace(" ", "_")
+
+
+def save_research(name, payload):
+    safe = safe_name(name)
+    fname = "research_" + safe + ".json"
+    if safe != "" and os.path.isdir(safe):
+        fname = os.path.join(safe, fname)
+    try:
+        f = open(fname, "w", encoding="utf-8")
+        json.dump(payload, f, indent=2)
+        f.close()
+        return fname
+    except Exception:
+        return ""
+
+
+def arrange_folder(name):
+    safe = safe_name(name)
+    if safe == "":
+        return "", []
+    try:
+        os.makedirs(safe, exist_ok=True)
+    except Exception:
+        return "", []
+    moved = []
+    for path in find_name_paths(name):
+        base = os.path.basename(path)
+        dest = os.path.join(safe, base)
+        if os.path.abspath(path) == os.path.abspath(dest):
+            continue
+        try:
+            shutil.move(path, dest)
+            moved.append(base)
+        except Exception:
+            pass
+    return safe, moved
+
+
+def auto_research(name, files):
+    lines = []
+    lines.append(CD + "[auto]" + CX + " " + CW + "building my own research plan for " + CX + CY + CB + name + CX)
+    plan = []
+    for fname, d in all_data(files):
+        if d.get("user") or d.get("name") or d.get("addr") or d.get("number") or d.get("shapes"):
+            if "identity builder" not in plan:
+                plan.append("identity builder")
+        if d.get("found") or d.get("site_hits"):
+            if "site map" not in plan:
+                plan.append("site map")
+        if d.get("when") or "items" in d:
+            if "timeline" not in plan:
+                plan.append("timeline")
+        if d.get("links") or d.get("got"):
+            if "link digger" not in plan:
+                plan.append("link digger")
+        if "items" in d:
+            if "cross match" not in plan:
+                plan.append("cross match")
+    if len(files) > 1 and "cross match" not in plan:
+        plan.append("cross match")
+    if len(plan) == 0:
+        plan = ["identity builder", "site map", "timeline", "link digger", "cross match"]
+    lines.append(CD + "[auto] my plan: " + CX + CY + " -> ".join(plan) + CX)
+    findings_all = {}
+    for title, fn in ALGS:
+        if title in plan:
+            t, find, ln = fn(files)
+            findings_all[t] = find
+            for x in ln:
+                lines.append(x)
+    folder, moved = arrange_folder(name)
+    if folder != "":
+        if len(moved) > 0:
+            lines.append(CD + "[auto]" + CX + " " + CG + "arranged " + CX + CY + str(len(moved)) + CX + CG + " file(s) into the folder " + CX + CY + folder + "/" + CX)
+            for m in moved:
+                lines.append("  " + CD + "- " + m + CX)
+        else:
+            lines.append(CD + "[auto]" + CX + " " + CD + "files were already sitting in " + CX + CY + folder + "/" + CX)
+    held = files
+    if folder != "":
+        held = []
+        for path in find_name_paths(name):
+            held.append(read_one(path))
+    payload = {"target": name, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "plan": plan, "folder": folder, "moved": moved, "findings": findings_all}
+    where = save_research(name, payload)
+    if where != "":
+        lines.append(CD + "[saved]" + CX + " " + CG + "full research written to " + CX + CY + where + CX)
+    else:
+        lines.append(CD + "[saved]" + CX + " " + CYL + "couldn't write the research file" + CX)
+    lines.append(CD + "[auto]" + CX + " " + CG + "research done, " + CX + CW + str(len(plan)) + CX + CG + " algorithm(s) ran, summary is above" + CX)
+    return lines, held
+
+
+def run_research(pick, name, files):
+    who = name if name != "" else "unknown"
+    if pick < 1 or pick > 6:
+        return ([CD + "[research]" + CX + " " + CYL + "no algorithm number " + str(pick) + CX], None)
+    if pick == 6:
+        return auto_research(who, files)
+    title, fn = ALGS[pick - 1]
+    t, findings, lines = fn(files)
+    payload = {"target": who, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "algorithm": title, "findings": findings}
+    where = save_research(who, payload)
+    if where != "":
+        lines.append(CD + "[saved]" + CX + " " + CG + "research written to " + CX + CY + where + CX)
+    else:
+        lines.append(CD + "[saved]" + CX + " " + CYL + "couldn't write the research file" + CX)
+    return lines, None
+
+
 def run_cmd(text, files):
     t = text.strip().lower()
     if t == "":
@@ -352,8 +790,10 @@ def run_cmd(text, files):
         name = parse_name(text)
         found = find_name_files(name) if name != "" else []
         if name != "" and len(found) > 0:
-            return {"lines": target_lines(name, files), "name": name.strip(), "files": found}
+            return {"lines": target_lines(name, files), "name": name.strip(), "files": found, "menu": True}
         return {"lines": target_lines(name, files), "name": None, "files": None}
+    if t in ("menu", "research"):
+        return {"lines": [], "name": None, "files": None, "menu": True}
     return {"lines": [CD + "[ai]" + CX + " " + CYL + "don't know that one. " + CX + CY + "AI --help" + CYL + " shows what i can do" + CX], "name": None, "files": None}
 
 
@@ -392,6 +832,19 @@ def run_mode(names):
             cur = res["name"]
         if res.get("files") is not None:
             files = res["files"]
+        if res.get("menu"):
+            while True:
+                pick = run_menu(cur)
+                if pick is None:
+                    print(" " + CD + "back to the ai prompt" + CX)
+                    break
+                print()
+                out, newfiles = run_research(pick, cur, files)
+                for ln in out:
+                    print(" " + ln)
+                print()
+                if newfiles is not None:
+                    files = newfiles
         print()
 
 
