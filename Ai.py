@@ -138,6 +138,20 @@ def bar_of(pts, maxpts):
     return "[" + col + ("#" * filled) + CX + CD + ("." * (20 - filled)) + CX + "]"
 
 
+def bar_num(n, biggest, width):
+    filled = 0
+    if biggest > 0:
+        filled = int(round(width * n / biggest))
+    if filled > width:
+        filled = width
+    col = CG
+    if biggest > 0 and n >= biggest * 0.66:
+        col = CRD
+    elif biggest > 0 and n >= biggest * 0.34:
+        col = CYL
+    return "[" + col + ("#" * filled) + CX + CD + ("." * (width - filled)) + CX + "]"
+
+
 def risk_lines(files):
     site_hits = 0
     links = 0
@@ -385,6 +399,8 @@ def read_key():
             return "enter"
         if ch == "\x03":
             return "quit"
+        if ch == "\x1b":
+            return "quit"
         if ch in ("\x00", "\xe0"):
             ch2 = msvcrt.getwch()
             if ch2 == "H":
@@ -403,6 +419,10 @@ def read_key():
         try:
             ch = sys.stdin.read(1)
             if ch == "\x1b":
+                import select
+                wait = select.select([sys.stdin], [], [], 0.05)
+                if len(wait[0]) == 0:
+                    return "quit"
                 ch2 = sys.stdin.read(1)
                 if ch2 == "[":
                     ch3 = sys.stdin.read(1)
@@ -432,19 +452,22 @@ def run_menu(name):
     while True:
         draw_menu(name, sel)
         key = read_key()
-        erase_menu()
         if key == "up":
+            erase_menu()
             sel = (sel - 1) % len(MENU_ROWS)
             continue
         if key == "down":
+            erase_menu()
             sel = (sel + 1) % len(MENU_ROWS)
             continue
-        if key in ("quit", "q", "Q"):
+        if key in ("quit", "q", "Q", "exit", "back", "leave"):
+            erase_menu()
             return None
         if key == "enter":
             return sel + 1
         if key in ("1", "2", "3", "4", "5", "6"):
             return int(key)
+        erase_menu()
 
         
 def all_data(files):
@@ -466,6 +489,9 @@ def alg_identity(files):
     emails = []
     phones = []
     shapes = []
+    ips = []
+    countries = []
+    burners = []
     nfiles = 0
     for fname, d in all_data(files):
         nfiles = nfiles + 1
@@ -475,14 +501,23 @@ def alg_identity(files):
                 uniq_add(users, p.get("user"))
             for p in piles.get("phones", []):
                 uniq_add(phones, p.get("number"))
+                uniq_add(countries, p.get("country"))
             for p in piles.get("emails", []):
                 uniq_add(emails, p.get("addr"))
-            for p in piles.get("plans", []):
-                uniq_add(names, p.get("name"))
+                if "burner" in str(p.get("domkind", "")).lower():
+                    uniq_add(burners, p.get("addr"))
+            for p in piles.get("ips", []):
+                if type(p) == dict:
+                    uniq_add(ips, p.get("ip"))
+                elif type(p) == list and len(p) > 0:
+                    uniq_add(ips, p[0])
         uniq_add(users, d.get("user"))
         uniq_add(names, d.get("name"))
         uniq_add(emails, d.get("addr"))
         uniq_add(phones, d.get("number"))
+        uniq_add(countries, d.get("country"))
+        if "burner" in str(d.get("domkind", "")).lower():
+            uniq_add(burners, d.get("addr"))
         for s in d.get("shapes", []):
             uniq_add(shapes, s)
     lines = []
@@ -503,38 +538,76 @@ def alg_identity(files):
         lines.append("  " + CD + "phone(s): none on record" + CX)
     else:
         lines.append("  " + CD + "phone(s): " + CX + CG + ", ".join(phones) + CX)
+    if len(countries) > 0:
+        lines.append("  " + CD + "country/countries: " + CX + CY + ", ".join(countries) + CX)
+    if len(ips) > 0:
+        lines.append("  " + CD + "ip(s) seen: " + CX + CY + ", ".join(ips) + CX)
     if len(shapes) == 0:
         lines.append("  " + CD + "alias shapes: none" + CX)
     else:
         lines.append("  " + CD + "alias shapes: " + CX + CY + ", ".join(shapes) + CX)
+    lines.append("  " + CD + "how much identity data:" + CX)
+    lines.append("    " + CD + "names    " + CX + bar_num(len(names), 5, 12) + " " + CY + str(len(names)) + CX)
+    lines.append("    " + CD + "shapes   " + CX + bar_num(len(shapes), 10, 12) + " " + CY + str(len(shapes)) + CX)
+    lines.append("    " + CD + "emails   " + CX + bar_num(len(emails), 5, 12) + " " + CY + str(len(emails)) + CX)
+    lines.append("    " + CD + "phones   " + CX + bar_num(len(phones), 5, 12) + " " + CY + str(len(phones)) + CX)
+    lines.append("    " + CD + "ips      " + CX + bar_num(len(ips), 5, 12) + " " + CY + str(len(ips)) + CX)
+    if len(burners) > 0:
+        lines.append("  " + CRD + "careful: " + ", ".join(burners) + " look(s) like burner mail" + CX)
     lines.append("  " + CD + "built from " + str(nfiles) + " file(s)" + CX)
-    findings = {"names": names, "users": users, "emails": emails, "phones": phones, "shapes": shapes}
+    findings = {"names": names, "users": users, "emails": emails, "phones": phones, "shapes": shapes, "ips": ips, "countries": countries, "burners": burners}
     return "identity builder", findings, lines
 
 
 def alg_sites(files):
     sites = {}
+    status = {}
+    odd = 0
     for fname, d in all_data(files):
         if "items" in d and type(d["items"]) == dict:
             for p in d["items"].get("sweeps", []):
                 for r in p.get("found", []):
                     if type(r) == list and len(r) > 0:
-                        sites[str(r[0])] = sites.get(str(r[0]), 0) + 1
+                        s = str(r[0])
+                        sites[s] = sites.get(s, 0) + 1
+                        if len(r) > 2:
+                            if s not in status:
+                                status[s] = []
+                            status[s].append(str(r[2]))
+                odd = odd + len(p.get("odd", []))
         for r in d.get("found", []):
             if type(r) == list and len(r) > 0:
-                sites[str(r[0])] = sites.get(str(r[0]), 0) + 1
+                s = str(r[0])
+                sites[s] = sites.get(s, 0) + 1
+                if len(r) > 2:
+                    if s not in status:
+                        status[s] = []
+                    status[s].append(str(r[2]))
         for r in d.get("site_hits", []):
             if type(r) == list and len(r) > 0:
-                sites[str(r[0])] = sites.get(str(r[0]), 0) + 1
+                s = str(r[0])
+                sites[s] = sites.get(s, 0) + 1
+        if "odd" in d:
+            odd = odd + len(d.get("odd", []))
     lines = []
     lines.append(CD + " " + CX + CW + "site map" + CX + CD + " " + CX)
     if len(sites) == 0:
         lines.append("  " + CD + "no site hits in these files" + CX)
     else:
+        biggest = 0
         for s in sites:
-            lines.append("  " + CY + s + CX + CD + " - " + CX + CG + str(sites[s]) + " hit(s)" + CX)
-        lines.append("  " + CD + str(len(sites)) + " site(s) total" + CX)
-    return "site map", sites, lines
+            if sites[s] > biggest:
+                biggest = sites[s]
+        for s in sites:
+            mark = ""
+            if s in status and "200" in status[s]:
+                mark = " " + CG + "(confirmed, 200 ok)" + CX
+            elif s in status:
+                mark = " " + CYL + "(status " + status[s][0] + ")" + CX
+            lines.append("  " + CY + s.ljust(14) + CX + bar_num(sites[s], biggest, 12) + " " + CD + str(sites[s]) + " hit(s)" + CX + mark)
+        lines.append("  " + CD + str(len(sites)) + " site(s) total, " + CX + CYL + str(odd) + " odd thing(s) noticed" + CX)
+    findings = {"sites": sites, "status": status, "odd": odd}
+    return "site map", findings, lines
 
 
 def alg_timeline(files):
@@ -550,6 +623,12 @@ def alg_timeline(files):
                 events.append([str(p.get("when") or "unknown time"), "email check of " + str(p.get("addr", "?"))])
             for p in piles.get("plans", []):
                 events.append([str(p.get("when") or "unknown time"), "deep plan for " + str(p.get("name", "?"))])
+            for p in piles.get("web", []):
+                if type(p) == dict:
+                    events.append([str(p.get("when") or "unknown time"), "web search for \"" + str(p.get("q", "?")) + "\""])
+            for p in piles.get("archive", []):
+                if type(p) == dict:
+                    events.append([str(p.get("when") or "unknown time"), "archive look at " + str(p.get("url", p.get("q", "?")))])
         if "user" in d and "found" in d:
             events.append([str(d.get("when") or "unknown time"), "sweep of " + str(d.get("user", "?"))])
         if "number" in d:
@@ -561,14 +640,30 @@ def alg_timeline(files):
         if "q" in d and "got" in d:
             events.append([str(d.get("when") or "unknown time"), "web search for \"" + str(d.get("q", "?")) + "\""])
     events.sort(key=lambda e: e[0])
+    days = {}
+    for e in events:
+        day = e[0][:10]
+        days[day] = days.get(day, 0) + 1
     lines = []
     lines.append(CD + " " + CX + CW + "timeline" + CX + CD + " " + CX)
     if len(events) == 0:
         lines.append("  " + CD + "no events with times in these files" + CX)
+    else:
+        lines.append("  " + CD + "how busy each day was:" + CX)
+        biggest = 0
+        for day in days:
+            if days[day] > biggest:
+                biggest = days[day]
+        for day in days:
+            lines.append("    " + CYL + day + CX + " " + bar_num(days[day], biggest, 12) + " " + CD + str(days[day]) + " event(s)" + CX)
+        lines.append("  " + CD + "every event, oldest first:" + CX)
     for e in events:
         lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
-    findings = {"events": events}
+    findings = {"events": events, "days": days}
     return "timeline", findings, lines
+
+
+SOCIAL = ["github", "reddit", "twitter", "x.com", "instagram", "facebook", "linkedin", "tiktok", "youtube", "steam", "twitch", "t.me", "discord", "medium"]
 
 
 def alg_links(files):
@@ -585,6 +680,11 @@ def alg_links(files):
                     urls.append(str(p[1]))
                 elif type(p) == dict and p.get("url"):
                     urls.append(str(p.get("url")))
+            for p in piles.get("archive", []):
+                if type(p) == dict and p.get("url"):
+                    urls.append(str(p.get("url")))
+                elif type(p) == list and len(p) > 1:
+                    urls.append(str(p[1]))
         for r in d.get("links", []):
             if type(r) == list and len(r) > 1:
                 urls.append(str(r[1]))
@@ -598,15 +698,39 @@ def alg_links(files):
         if len(bits) > 2:
             dom = bits[2]
         doms[dom] = doms.get(dom, 0) + 1
+    social = {}
+    other = {}
+    for dom in doms:
+        low = dom.lower()
+        is_social = False
+        for s in SOCIAL:
+            if s in low:
+                is_social = True
+        if is_social:
+            social[dom] = doms[dom]
+        else:
+            other[dom] = doms[dom]
     lines = []
     lines.append(CD + " " + CX + CW + "link digger" + CX + CD + " " + CX)
     if len(urls) == 0:
         lines.append("  " + CD + "no links saved in these files" + CX)
     else:
+        biggest = 0
         for dom in doms:
-            lines.append("  " + CY + dom + CX + CD + " - " + CX + CG + str(doms[dom]) + " link(s)" + CX)
+            if doms[dom] > biggest:
+                biggest = doms[dom]
+        lines.append("  " + CD + "social domains:" + CX)
+        if len(social) == 0:
+            lines.append("    " + CD + "none found" + CX)
+        for dom in social:
+            lines.append("    " + CG + dom.ljust(20) + CX + bar_num(doms[dom], biggest, 12) + " " + CD + str(doms[dom]) + " link(s)" + CX)
+        lines.append("  " + CD + "other domains:" + CX)
+        if len(other) == 0:
+            lines.append("    " + CD + "none found" + CX)
+        for dom in other:
+            lines.append("    " + CY + dom.ljust(20) + CX + bar_num(doms[dom], biggest, 12) + " " + CD + str(doms[dom]) + " link(s)" + CX)
         lines.append("  " + CD + str(len(urls)) + " link(s) over " + str(len(doms)) + " domain(s)" + CX)
-    findings = {"urls": urls, "domains": doms}
+    findings = {"urls": urls, "domains": doms, "social": social, "other": other}
     return "link digger", findings, lines
 
 
@@ -649,9 +773,16 @@ def alg_match(files):
     lines.append(CD + " " + CX + CW + "cross match" + CX + CD + " " + CX)
     if len(repeats) == 0:
         lines.append("  " + CD + "no identifier shows up in more than one file" + CX)
-    for key in repeats:
-        bits = key.split(":", 1)
-        lines.append("  " + CY + bits[1] + CX + CD + " (" + bits[0] + ") shows up in " + CX + CG + str(len(repeats[key])) + " file(s)" + CX)
+        lines.append("  " + CD + "verdict: " + CX + CYL + "too thin to confirm the same person" + CX)
+    else:
+        biggest = 0
+        for key in repeats:
+            if len(repeats[key]) > biggest:
+                biggest = len(repeats[key])
+        for key in repeats:
+            bits = key.split(":", 1)
+            lines.append("  " + CY + bits[1].ljust(20) + CX + CD + "(" + bits[0] + ") " + CX + bar_num(len(repeats[key]), biggest, 12) + " " + CG + str(len(repeats[key])) + " file(s)" + CX)
+        lines.append("  " + CD + "verdict: " + CX + CG + "same person, the files overlap" + CX)
     return "cross match", repeats, lines
 
 
@@ -749,6 +880,31 @@ def auto_research(name, files):
         held = []
         for path in find_name_paths(name):
             held.append(read_one(path))
+    nsites = 0
+    if "site map" in findings_all:
+        nsites = len(findings_all["site map"])
+    nevents = 0
+    if "timeline" in findings_all:
+        nevents = len(findings_all["timeline"].get("events", []))
+    nlinks = 0
+    if "link digger" in findings_all:
+        nlinks = len(findings_all["link digger"].get("urls", []))
+    nident = 0
+    if "identity builder" in findings_all:
+        ib = findings_all["identity builder"]
+        nident = len(ib.get("users", [])) + len(ib.get("names", [])) + len(ib.get("emails", [])) + len(ib.get("phones", [])) + len(ib.get("shapes", []))
+    nrep = 0
+    if "cross match" in findings_all:
+        nrep = len(findings_all["cross match"])
+    lines.append(CD + " " + CX + CW + "research summary" + CX + CD + " " + CX)
+    lines.append("  " + CD + "files held    " + CX + bar_num(len(held), 20, 12) + " " + CY + str(len(held)) + CX)
+    lines.append("  " + CD + "sites found   " + CX + bar_num(nsites, 20, 12) + " " + CY + str(nsites) + CX)
+    lines.append("  " + CD + "events timed  " + CX + bar_num(nevents, 20, 12) + " " + CY + str(nevents) + CX)
+    lines.append("  " + CD + "links dug     " + CX + bar_num(nlinks, 20, 12) + " " + CY + str(nlinks) + CX)
+    lines.append("  " + CD + "identity bits " + CX + bar_num(nident, 15, 12) + " " + CY + str(nident) + CX)
+    lines.append("  " + CD + "cross matches " + CX + bar_num(nrep, 10, 12) + " " + CY + str(nrep) + CX)
+    if "identity builder" in findings_all and len(findings_all["identity builder"].get("burners", [])) > 0:
+        lines.append("  " + CRD + "watch out: burner mail in the mix (" + ", ".join(findings_all["identity builder"]["burners"]) + ")" + CX)
     payload = {"target": name, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "plan": plan, "folder": folder, "moved": moved, "findings": findings_all}
     where = save_research(name, payload)
     if where != "":
@@ -798,6 +954,7 @@ def run_cmd(text, files):
 
 
 def run_mode(names):
+    os.system("")
     got = start(names)
     for ln in got["lines"]:
         print(" " + ln)
@@ -833,11 +990,10 @@ def run_mode(names):
         if res.get("files") is not None:
             files = res["files"]
         if res.get("menu"):
-            while True:
-                pick = run_menu(cur)
-                if pick is None:
-                    print(" " + CD + "back to the ai prompt" + CX)
-                    break
+            pick = run_menu(cur)
+            if pick is None:
+                print(" " + CD + "back to the ai prompt" + CX)
+            else:
                 print()
                 out, newfiles = run_research(pick, cur, files)
                 for ln in out:
@@ -845,6 +1001,8 @@ def run_mode(names):
                 print()
                 if newfiles is not None:
                     files = newfiles
+                print(" " + CD + "[menu] results stay up there. open the menu again with: " + CX + CY + "menu" + CX)
+                print()
         print()
 
 
