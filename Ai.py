@@ -71,7 +71,7 @@ def open_lines(files):
         if f["ok"]:
             good = good + 1
     lines = []
-    lines.append(CD + "" + CX + " " + CY + CB + "AI MODE" + CX + " " + CD + "" + CX)
+    lines.append(CD + "────────" + CX + " " + CY + CB + "AI MODE" + CX + " " + CD + "────────" + CX)
     lines.append(CD + "holding " + CX + CG + str(len(files)) + CX + CD + " file(s), " + CX + CG + str(good) + CX + CD + " readable" + CX)
     lines.append("")
     lines.append(CW + "the plan:" + CX)
@@ -285,16 +285,16 @@ def known_names(files):
 
 
 def folder_names():
-    try:
-        everything = os.listdir(".")
-    except Exception:
-        return []
-    cand = []
-    for f in everything:
-        if f.endswith(".json") and os.path.isfile(f):
-            cand.append(f)
-    cand.sort()
-    boxes = read_all(cand)
+    paths = []
+    for root, dirs, names in os.walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for f in names:
+            if f.endswith(".json"):
+                paths.append(os.path.join(root, f))
+    paths.sort()
+    boxes = []
+    for p in paths:
+        boxes.append(read_one(p))
     return known_names(boxes)
 
 
@@ -369,28 +369,30 @@ MENU_ROWS = [
     ["timeline", "sorts all the saved events by time"],
     ["link digger", "digs out every link and which domains they point at"],
     ["cross match", "finds the same person repeated across files"],
+    ["deep scan", "walks every value in every file, pulls emails, phones, urls and dates"],
+    ["shape forge", "forges name shapes and marks the ones already confirmed in the files"],
     ["auto research", "builds its own plan, runs everything, arranges the folder"],
 ]
 
 
 def draw_menu(name, sel):
     who = name if name != "" else "no target yet"
-    print(CD + "" + CX + " " + CY + CB + "RESEARCH MENU" + CX + " " + CD + "" + CX)
+    print(CD + "────────" + CX + " " + CY + CB + "RESEARCH MENU" + CX + " " + CD + "────────" + CX)
     print(CD + "target: " + CX + CY + who + CX + CD + "  * arrows move * enter runs * q leaves" + CX)
     i = 0
     for row in MENU_ROWS:
         num = str(i + 1)
         if i == sel:
-            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "- " + row[1] + CX)
+            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "— " + row[1] + CX)
         else:
-            print(" " + CD + "  " + num + ". " + row[0] + " - " + row[1] + CX)
+            print(" " + CD + "  " + num + ". " + row[0] + " — " + row[1] + CX)
         i = i + 1
 
 
 def erase_menu():
-    print("\033[8A\033[J", end="")
+    print("\033[" + str(len(MENU_ROWS) + 2) + "A\033[J", end="")
 
-    
+
 def read_key():
     try:
         import msvcrt
@@ -465,11 +467,11 @@ def run_menu(name):
             return None
         if key == "enter":
             return sel + 1
-        if key in ("1", "2", "3", "4", "5", "6"):
+        if key in ("1", "2", "3", "4", "5", "6", "7", "8"):
             return int(key)
         erase_menu()
 
-        
+
 def all_data(files):
     dicts = []
     for f in files:
@@ -482,7 +484,7 @@ def uniq_add(pile, val):
     if val and str(val) not in pile:
         pile.append(str(val))
 
-        
+
 def alg_identity(files):
     users = []
     names = []
@@ -520,8 +522,21 @@ def alg_identity(files):
             uniq_add(burners, d.get("addr"))
         for s in d.get("shapes", []):
             uniq_add(shapes, s)
+        for s in all_texts(d):
+            if "@" in s and "." in s and " " not in s and len(s) > 5:
+                uniq_add(emails, s)
+            else:
+                digs = ""
+                only_num = True
+                for ch in s:
+                    if ch.isdigit():
+                        digs = digs + ch
+                    elif ch not in "+()- .":
+                        only_num = False
+                if only_num and len(digs) >= 10 and len(digs) <= 15:
+                    uniq_add(phones, s.strip())
     lines = []
-    lines.append(CD + " " + CX + CW + "identity builder" + CX + CD + " " + CX)
+    lines.append(CD + "── " + CX + CW + "identity builder" + CX + CD + " ──" + CX)
     if len(names) == 0:
         lines.append("  " + CD + "name(s): none on record" + CX)
     else:
@@ -590,7 +605,7 @@ def alg_sites(files):
         if "odd" in d:
             odd = odd + len(d.get("odd", []))
     lines = []
-    lines.append(CD + " " + CX + CW + "site map" + CX + CD + " " + CX)
+    lines.append(CD + "── " + CX + CW + "site map" + CX + CD + " ──" + CX)
     if len(sites) == 0:
         lines.append("  " + CD + "no site hits in these files" + CX)
     else:
@@ -645,7 +660,7 @@ def alg_timeline(files):
         day = e[0][:10]
         days[day] = days.get(day, 0) + 1
     lines = []
-    lines.append(CD + " " + CX + CW + "timeline" + CX + CD + " " + CX)
+    lines.append(CD + "── " + CX + CW + "timeline" + CX + CD + " ──" + CX)
     if len(events) == 0:
         lines.append("  " + CD + "no events with times in these files" + CX)
     else:
@@ -711,7 +726,7 @@ def alg_links(files):
         else:
             other[dom] = doms[dom]
     lines = []
-    lines.append(CD + " " + CX + CW + "link digger" + CX + CD + " " + CX)
+    lines.append(CD + "── " + CX + CW + "link digger" + CX + CD + " ──" + CX)
     if len(urls) == 0:
         lines.append("  " + CD + "no links saved in these files" + CX)
     else:
@@ -759,6 +774,9 @@ def alg_match(files):
             for p in piles.get("emails", []):
                 if p.get("addr"):
                     vals.append(("email", p.get("addr")))
+        for s in all_texts(d):
+            if "@" in s and "." in s and " " not in s and len(s) > 5:
+                vals.append(("email", s))
         for kind, v in vals:
             key = kind + ":" + str(v).lower()
             if key not in marks:
@@ -770,7 +788,7 @@ def alg_match(files):
         if len(marks[key]) > 1:
             repeats[key] = marks[key]
     lines = []
-    lines.append(CD + " " + CX + CW + "cross match" + CX + CD + " " + CX)
+    lines.append(CD + "── " + CX + CW + "cross match" + CX + CD + " ──" + CX)
     if len(repeats) == 0:
         lines.append("  " + CD + "no identifier shows up in more than one file" + CX)
         lines.append("  " + CD + "verdict: " + CX + CYL + "too thin to confirm the same person" + CX)
@@ -786,12 +804,156 @@ def alg_match(files):
     return "cross match", repeats, lines
 
 
+def all_texts(data):
+    texts = []
+    if type(data) == dict:
+        for k in data:
+            texts = texts + all_texts(data[k])
+    elif type(data) == list:
+        for v in data:
+            texts = texts + all_texts(v)
+    elif type(data) == str:
+        texts.append(data)
+    return texts
+
+
+def alg_deep(files):
+    emails = []
+    phones = []
+    urls = []
+    dates = []
+    nfiles = 0
+    for fname, d in all_data(files):
+        nfiles = nfiles + 1
+        for s in all_texts(d):
+            low = s.lower()
+            if low.startswith("http") or low.startswith("www."):
+                uniq_add(urls, s)
+            elif "@" in s and "." in s and " " not in s and len(s) > 5:
+                uniq_add(emails, s)
+            elif len(s) >= 10 and s[4] == "-" and s[7] == "-" and s[:4].isdigit() and s[5:7].isdigit() and s[8:10].isdigit():
+                uniq_add(dates, s[:10])
+            else:
+                digs = ""
+                only_num = True
+                for ch in s:
+                    if ch.isdigit():
+                        digs = digs + ch
+                    elif ch not in "+()- .":
+                        only_num = False
+                if only_num and len(digs) >= 10 and len(digs) <= 15:
+                    uniq_add(phones, s.strip())
+    lines = []
+    lines.append(CD + "── " + CX + CW + "deep scan" + CX + CD + " ──" + CX)
+    lines.append("  " + CD + "walked every value in " + str(nfiles) + " file(s), even the nested spots:" + CX)
+    lines.append("    " + CD + "emails " + CX + bar_num(len(emails), 10, 12) + " " + CY + str(len(emails)) + CX)
+    lines.append("    " + CD + "phones " + CX + bar_num(len(phones), 10, 12) + " " + CY + str(len(phones)) + CX)
+    lines.append("    " + CD + "urls   " + CX + bar_num(len(urls), 15, 12) + " " + CY + str(len(urls)) + CX)
+    lines.append("    " + CD + "dates  " + CX + bar_num(len(dates), 10, 12) + " " + CY + str(len(dates)) + CX)
+    if len(emails) > 0:
+        lines.append("  " + CD + "emails found:" + CX)
+        for e in emails[:8]:
+            lines.append("    " + CG + e + CX)
+    if len(phones) > 0:
+        lines.append("  " + CD + "phones found:" + CX)
+        for p in phones[:8]:
+            lines.append("    " + CG + p + CX)
+    if len(urls) > 0:
+        lines.append("  " + CD + "urls found:" + CX)
+        for u in urls[:8]:
+            lines.append("    " + CY + u + CX)
+    if len(dates) > 0:
+        lines.append("  " + CD + "dates found:" + CX)
+        for dt in dates[:8]:
+            lines.append("    " + CYL + dt + CX)
+    return "deep scan", {"emails": emails, "phones": phones, "urls": urls, "dates": dates}, lines
+
+
+def name_shapes(name):
+    n = name.strip().lower()
+    bits = n.split()
+    shapes = []
+    if len(bits) >= 2:
+        first = bits[0]
+        last = bits[len(bits) - 1]
+        f = first[:1]
+        l = last[:1]
+        cands = [first + last, first + "_" + last, first + "." + last, first + "-" + last,
+                 last + first, last + "_" + first, last + "." + first, last + "-" + first,
+                 f + last, f + "_" + last, f + "." + last, f + "-" + last,
+                 first + l, first + "_" + l, first + "." + l, first + "-" + l,
+                 last + f, last + "_" + f, last + "." + f, last + "-" + f]
+        for c in cands:
+            if c != n and len(c) >= 3:
+                uniq_add(shapes, c)
+    else:
+        w = bits[0] if len(bits) > 0 else n
+        cands = [w + "1", w + "12", w + "99", w + "_1", w + "-1", w + "x", w + "_x",
+                 "the" + w, "the_" + w, w + "official", w + "_official", w + "real", w + "_real",
+                 w + "hd", w + "_" + w, w + "." + w, w + "-" + w]
+        for c in cands:
+            if c != n and len(c) >= 3:
+                uniq_add(shapes, c)
+    return shapes
+
+
+def alg_names(files):
+    names = []
+    texts_all = []
+    for fname, d in all_data(files):
+        for s in all_texts(d):
+            texts_all.append(s.lower())
+        uniq_add(names, d.get("name"))
+        if "items" in d and type(d["items"]) == dict:
+            for p in d["items"].get("plans", []):
+                uniq_add(names, p.get("name"))
+    lines = []
+    lines.append(CD + "── " + CX + CW + "shape forge" + CX + CD + " ──" + CX)
+    if len(names) == 0:
+        lines.append("  " + CD + "no real name found to forge shapes from" + CX)
+        return "shape forge", {"shapes": {}}, lines
+    total_known = 0
+    total_fresh = 0
+    shapes_all = {}
+    for name in names:
+        cands = name_shapes(name)
+        known = []
+        fresh = []
+        for c in cands:
+            hit = False
+            for t in texts_all:
+                if c in t:
+                    hit = True
+                    break
+            if hit:
+                known.append(c)
+            else:
+                fresh.append(c)
+        shapes_all[name] = {"known": known, "fresh": fresh}
+        total_known = total_known + len(known)
+        total_fresh = total_fresh + len(fresh)
+        lines.append("  " + CW + name + CX + CD + " forges " + CX + CY + str(len(cands)) + CX + CD + " shape(s), " + CX + CG + str(len(known)) + CX + CD + " already in the files:" + CX)
+        for k in known:
+            lines.append("    " + CG + k + CX + CD + " (confirmed in the data)" + CX)
+        if len(known) == 0:
+            lines.append("    " + CD + "none confirmed yet" + CX)
+        fresh_txt = ", ".join(fresh)
+        if len(fresh) > 12:
+            fresh_txt = ", ".join(fresh[:12]) + " ..."
+        if len(fresh) > 0:
+            lines.append("    " + CD + "fresh to hunt: " + CX + CY + fresh_txt + CX)
+    lines.append("  " + CD + "total: " + CX + CG + str(total_known) + CX + CD + " confirmed, " + CX + CY + str(total_fresh) + CX + CD + " fresh shapes to try on other sites" + CX)
+    return "shape forge", {"shapes": shapes_all}, lines
+
+
 ALGS = [
     ("identity builder", alg_identity),
     ("site map", alg_sites),
     ("timeline", alg_timeline),
     ("link digger", alg_links),
     ("cross match", alg_match),
+    ("deep scan", alg_deep),
+    ("shape forge", alg_names),
 ]
 
 
@@ -852,11 +1014,16 @@ def auto_research(name, files):
         if d.get("links") or d.get("got"):
             if "link digger" not in plan:
                 plan.append("link digger")
+        if d.get("user") or d.get("name"):
+            if "shape forge" not in plan:
+                plan.append("shape forge")
         if "items" in d:
             if "cross match" not in plan:
                 plan.append("cross match")
     if len(files) > 1 and "cross match" not in plan:
         plan.append("cross match")
+    if "deep scan" not in plan:
+        plan.append("deep scan")
     if len(plan) == 0:
         plan = ["identity builder", "site map", "timeline", "link digger", "cross match"]
     lines.append(CD + "[auto] my plan: " + CX + CY + " -> ".join(plan) + CX)
@@ -896,13 +1063,18 @@ def auto_research(name, files):
     nrep = 0
     if "cross match" in findings_all:
         nrep = len(findings_all["cross match"])
-    lines.append(CD + " " + CX + CW + "research summary" + CX + CD + " " + CX)
+    lines.append(CD + "── " + CX + CW + "research summary" + CX + CD + " ──" + CX)
     lines.append("  " + CD + "files held    " + CX + bar_num(len(held), 20, 12) + " " + CY + str(len(held)) + CX)
     lines.append("  " + CD + "sites found   " + CX + bar_num(nsites, 20, 12) + " " + CY + str(nsites) + CX)
     lines.append("  " + CD + "events timed  " + CX + bar_num(nevents, 20, 12) + " " + CY + str(nevents) + CX)
     lines.append("  " + CD + "links dug     " + CX + bar_num(nlinks, 20, 12) + " " + CY + str(nlinks) + CX)
     lines.append("  " + CD + "identity bits " + CX + bar_num(nident, 15, 12) + " " + CY + str(nident) + CX)
     lines.append("  " + CD + "cross matches " + CX + bar_num(nrep, 10, 12) + " " + CY + str(nrep) + CX)
+    ndeep = 0
+    if "deep scan" in findings_all:
+        ds = findings_all["deep scan"]
+        ndeep = len(ds.get("emails", [])) + len(ds.get("phones", [])) + len(ds.get("urls", [])) + len(ds.get("dates", []))
+    lines.append("  " + CD + "deep finds    " + CX + bar_num(ndeep, 30, 12) + " " + CY + str(ndeep) + CX)
     if "identity builder" in findings_all and len(findings_all["identity builder"].get("burners", [])) > 0:
         lines.append("  " + CRD + "watch out: burner mail in the mix (" + ", ".join(findings_all["identity builder"]["burners"]) + ")" + CX)
     payload = {"target": name, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "plan": plan, "folder": folder, "moved": moved, "findings": findings_all}
@@ -917,9 +1089,9 @@ def auto_research(name, files):
 
 def run_research(pick, name, files):
     who = name if name != "" else "unknown"
-    if pick < 1 or pick > 6:
+    if pick < 1 or pick > 8:
         return ([CD + "[research]" + CX + " " + CYL + "no algorithm number " + str(pick) + CX], None)
-    if pick == 6:
+    if pick == 8:
         return auto_research(who, files)
     title, fn = ALGS[pick - 1]
     t, findings, lines = fn(files)
@@ -1007,7 +1179,22 @@ def run_mode(names):
 
 
 def start(paths):
-    if len(paths) == 0:
+    all_paths = []
+    for p in paths:
+        if os.path.isfile(p) and p not in all_paths:
+            all_paths.append(p)
+    for root, dirs, names in os.walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for f in names:
+            if f.endswith(".json"):
+                stem = f[:-5].lower()
+                if stem.startswith("research_"):
+                    continue
+                full = os.path.join(root, f)
+                if full not in all_paths:
+                    all_paths.append(full)
+    all_paths.sort()
+    all_files = read_all(all_paths)
+    if len(all_files) == 0:
         return {"files": [], "lines": [CD + "[ai]" + CX + " " + CYL + "got handed no files at all" + CX]}
-    all_files = read_all(paths)
     return {"files": all_files, "lines": open_lines(all_files)}
