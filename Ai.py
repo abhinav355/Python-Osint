@@ -80,6 +80,7 @@ def open_lines(files):
         lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
         num = num + 1
     lines.append("")
+    lines.append(CD + "quick helps: " + CX + CY + "who" + CX + CD + " me, " + CX + CY + "stats" + CX + CD + " everything, " + CX + CY + "find <word>" + CX + CD + " anywhere, " + CX + CY + "files" + CX + CD + " the list, " + CX + CY + "tip" + CX + CD + " for a trick" + CX)
     lines.append(CD + "AI --help shows what i can do. exit leaves." + CX)
     return lines
 
@@ -92,6 +93,18 @@ def help_lines():
     lines.append("  " + CY + "target -- <name>" + CX + "   " + CD + "scans every json here, keeps only that person's files" + CX)
     lines.append("  " + CY + "menu" + CX + "               " + CD + "opens the research menu, arrows to move, enter runs" + CX)
     lines.append("  " + CY + "risk" + CX + "               " + CD + "reads every file and draws the risk graph" + CX)
+    lines.append("  " + CY + "who" + CX + "                " + CD + "who is locked on and the fast facts" + CX)
+    lines.append("  " + CY + "stats" + CX + "              " + CD + "how much data i hold, drawn in bars" + CX)
+    lines.append("  " + CY + "find <word>" + CX + "        " + CD + "search every value in every file for a word" + CX)
+    lines.append("  " + CY + "recent" + CX + "             " + CD + "the newest saved events" + CX)
+    lines.append("  " + CY + "since <date>" + CX + "       " + CD + "events at or after a day, like since 2026-11-25" + CX)
+    lines.append("  " + CY + "files" + CX + "              " + CD + "the file list with numbers" + CX)
+    lines.append("  " + CY + "peek --file <n>" + CX + "    " + CD + "a quick look inside file number n" + CX)
+    lines.append("  " + CY + "compare --file <n> --file <m>" + CX + CD + "  what two files share" + CX)
+    lines.append("  " + CY + "bad" + CX + "               " + CD + "files that can't be read and why" + CX)
+    lines.append("  " + CY + "dups" + CX + "              " + CD + "json files holding the exact same data" + CX)
+    lines.append("  " + CY + "clear" + CX + "              " + CD + "drop the target lock, go back to every file" + CX)
+    lines.append("  " + CY + "tip" + CX + "               " + CD + "one small trick to make life easier" + CX)
     lines.append("  " + CY + "exit" + CX + "               " + CD + "leave ai mode, back to the terminal" + CX)
     return lines
 
@@ -150,6 +163,14 @@ def bar_num(n, biggest, width):
     elif biggest > 0 and n >= biggest * 0.34:
         col = CYL
     return "[" + col + ("#" * filled) + CX + CD + ("." * (width - filled)) + CX + "]"
+
+
+def hr():
+    return CD + "" + CX
+
+
+def section(title):
+    return CD + " " + CX + CW + title + CX + CD + " " + CX
 
 
 def risk_lines(files):
@@ -363,12 +384,378 @@ def target_lines(name, files):
     return lines
 
 
+TIPS = [
+    "target -- <name> first, everything else gets sharper after that.",
+    "find <word> digs through every value in every file, even the nested ones.",
+    "dups shows json files holding the exact same data, so you can drop one.",
+    "bad lists the files that can't be read and tells you why they broke.",
+    "recent shows the newest saved events without building the full timeline.",
+    "auto research builds its own plan, runs it all and tidies the folder.",
+    "shape forge guesses usernames from a real name and marks the confirmed ones.",
+    "stats is the fastest way to see how much data you actually have.",
+    "peek --file 2 opens file 2 without leaving the prompt.",
+    "since 2026-11-25 shows everything that happened after that day.",
+    "clear drops the target lock and goes back to every file.",
+    "the menu runs on arrow keys, enter to run, q to leave, any time.",
+]
+
+
+def who_lines(name, files):
+    lines = []
+    lines.append(section("who"))
+    if name == "":
+        lines.append("  " + CD + "no target locked right now" + CX)
+        lines.append("  " + CD + "like: " + CX + CY + "target -- bob" + CX)
+    else:
+        lines.append("  " + CD + "locked onto: " + CX + CY + CB + name + CX)
+    good = 0
+    for f in files:
+        if f["ok"]:
+            good = good + 1
+    lines.append("  " + CD + "holding " + CX + CG + str(len(files)) + CX + CD + " file(s), " + CX + CG + str(good) + CX + CD + " readable" + CX)
+    names = []
+    users = []
+    emails = []
+    phones = []
+    for fname, d in all_data(files):
+        uniq_add(names, d.get("name"))
+        uniq_add(users, d.get("user"))
+        uniq_add(emails, d.get("addr"))
+        uniq_add(phones, d.get("number"))
+    if len(names) > 0:
+        lines.append("  " + CD + "name(s): " + CX + CG + ", ".join(names) + CX)
+    if len(users) > 0:
+        lines.append("  " + CD + "username(s): " + CX + CG + ", ".join(users) + CX)
+    if len(emails) > 0:
+        lines.append("  " + CD + "email(s): " + CX + CG + ", ".join(emails) + CX)
+    if len(phones) > 0:
+        lines.append("  " + CD + "phone(s): " + CX + CG + ", ".join(phones) + CX)
+    if name != "":
+        lines.append("  " + CD + "menu runs the deep research, " + CX + CY + "risk" + CX + CD + " scores the exposure, " + CX + CY + "clear" + CX + CD + " drops the lock" + CX)
+    return lines
+
+
+def stats_lines(files):
+    good = 0
+    bad = 0
+    emails = 0
+    phones = 0
+    sites = 0
+    links = 0
+    shapes = 0
+    users = []
+    for f in files:
+        if not f["ok"]:
+            bad = bad + 1
+            continue
+        if type(f["data"]) != dict:
+            continue
+        good = good + 1
+        d = f["data"]
+        if d.get("addr"):
+            emails = emails + 1
+        if d.get("number"):
+            phones = phones + 1
+        sites = sites + len(d.get("found", [])) + len(d.get("site_hits", []))
+        links = links + len(d.get("links", [])) + len(d.get("got", []))
+        shapes = shapes + len(d.get("shapes", []))
+        uniq_add(users, d.get("user"))
+        if "items" in d and type(d["items"]) == dict:
+            piles = d["items"]
+            for p in piles.get("sweeps", []):
+                sites = sites + len(p.get("found", []))
+                uniq_add(users, p.get("user"))
+            emails = emails + len(piles.get("emails", []))
+            phones = phones + len(piles.get("phones", []))
+            for p in piles.get("plans", []):
+                links = links + len(p.get("links", []))
+    events = len(collect_events(files))
+    lines = []
+    lines.append(section("stats"))
+    lines.append("  " + CD + "files: " + CX + CG + str(good) + CX + CD + " good, " + CX + CYL + str(bad) + CX + CD + " broken" + CX)
+    rows = [["emails", emails, 10], ["phones", phones, 10], ["sites", sites, 20], ["links", links, 20], ["events", events, 20], ["shapes", shapes, 10], ["users", len(users), 10]]
+    biggest = 1
+    for r in rows:
+        if r[1] > biggest:
+            biggest = r[1]
+    for r in rows:
+        lines.append("  " + CD + r[0].ljust(8) + CX + bar_num(r[1], biggest, 14) + " " + CY + str(r[1]) + CX)
+    total = emails + phones + sites + links + events + shapes + len(users)
+    lines.append("  " + CD + "all together: " + CX + CG + CB + str(total) + CX + CD + " bit(s) of data" + CX)
+    return lines
+
+
+def find_lines(word, files):
+    lines = []
+    lines.append(section("find"))
+    w = word.strip().lower()
+    if w == "":
+        lines.append("  " + CD + "tell me the word. like: " + CX + CY + "find github" + CX)
+        return lines
+    lines.append("  " + CD + "searching every value for \"" + CX + CY + word.strip() + CX + CD + "\":" + CX)
+    total = 0
+    hit_files = 0
+    for fname, d in all_data(files):
+        found = 0
+        samples = []
+        if w in fname.lower():
+            found = found + 1
+        for s in all_texts(d):
+            if w in s.lower():
+                found = found + 1
+                if len(samples) < 3:
+                    samples.append(s)
+        if found > 0:
+            hit_files = hit_files + 1
+            total = total + found
+            lines.append("  " + CY + fname + CX + " " + bar_num(found, 20, 10) + " " + CG + str(found) + " hit(s)" + CX)
+            for s in samples:
+                show = s
+                if len(show) > 60:
+                    show = show[:60] + "..."
+                lines.append("      " + CD + "- " + CX + CW + show + CX)
+    if total == 0:
+        lines.append("  " + CYL + "nothing found, that word is in no file i hold" + CX)
+    else:
+        lines.append("  " + CD + "done: " + CX + CG + str(total) + CX + CD + " hit(s) across " + CX + CY + str(hit_files) + CX + CD + " file(s)" + CX)
+    return lines
+
+
+def recent_lines(files):
+    events = collect_events(files)
+    lines = []
+    lines.append(section("recent"))
+    if len(events) == 0:
+        lines.append("  " + CD + "no events with times in these files" + CX)
+        return lines
+    lines.append("  " + CD + "the newest things on record:" + CX)
+    last = events[-5:]
+    last.reverse()
+    for e in last:
+        lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
+    busiest = ""
+    bignum = 0
+    days = {}
+    for e in events:
+        day = e[0][:10]
+        days[day] = days.get(day, 0) + 1
+    for day in days:
+        if days[day] > bignum:
+            bignum = days[day]
+            busiest = day
+    if busiest != "":
+        lines.append("  " + CD + "busiest day was " + CX + CY + busiest + CX + CD + " with " + CX + CY + str(bignum) + CX + CD + " event(s)" + CX)
+    lines.append("  " + CD + "the full order lives in the " + CX + CY + "menu" + CX + CD + " (timeline)" + CX)
+    return lines
+
+
+def since_lines(word, files):
+    lines = []
+    lines.append(section("since"))
+    w = word.strip()
+    if w == "":
+        lines.append("  " + CD + "like: " + CX + CY + "since 2026-11-25" + CX)
+        return lines
+    events = collect_events(files)
+    picked = []
+    for e in events:
+        if e[0] >= w:
+            picked.append(e)
+    if len(picked) == 0:
+        lines.append("  " + CD + "no events at or after " + CX + CY + w + CX)
+        return lines
+    for e in picked:
+        lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
+    lines.append("  " + CD + str(len(picked)) + " event(s) at or after " + CX + CY + w + CX)
+    return lines
+
+
+def files_lines(files):
+    lines = []
+    lines.append(section("files"))
+    if len(files) == 0:
+        lines.append("  " + CD + "holding nothing at all" + CX)
+        return lines
+    num = 1
+    for f in files:
+        lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
+        num = num + 1
+    lines.append("  " + CD + "check --file <n> or peek --file <n> read number n" + CX)
+    return lines
+
+
+def peek_lines(text, files):
+    lines = []
+    lines.append(section("peek"))
+    bits = text.split()
+    raw = ""
+    i = 0
+    while i < len(bits):
+        if bits[i] == "--file" and i + 1 < len(bits):
+            raw = bits[i + 1]
+        i = i + 1
+    if raw == "":
+        lines.append("  " + CD + "like: " + CX + CY + "peek --file 2" + CX)
+        return lines
+    digits = ""
+    for ch in raw:
+        if ch.isdigit():
+            digits = digits + ch
+    if digits == "":
+        lines.append("  " + CD + "that's not a number. like: " + CX + CY + "peek --file 2" + CX)
+        return lines
+    n = int(digits)
+    if n < 1 or n > len(files):
+        lines.append("  " + CD + "no file " + str(n) + " here, i hold " + CX + CY + str(len(files)) + CX)
+        return lines
+    f = files[n - 1]
+    if not f["ok"]:
+        lines.append("  " + CYL + f["name"] + " can't be read, " + f["error"] + CX)
+        return lines
+    d = f["data"]
+    lines.append("  " + CY + f["name"] + CX + CD + " top level looks like:" + CX)
+    if type(d) == dict:
+        for k in d:
+            v = d[k]
+            if type(v) == dict:
+                lines.append("    " + CW + k + CX + CD + " -> a pile with " + str(len(v)) + " key(s)" + CX)
+            elif type(v) == list:
+                lines.append("    " + CW + k + CX + CD + " -> a list with " + str(len(v)) + " item(s)" + CX)
+            else:
+                show = str(v)
+                if len(show) > 50:
+                    show = show[:50] + "..."
+                lines.append("    " + CW + k + CX + CD + " -> " + CX + CG + show + CX)
+    elif type(d) == list:
+        lines.append("    " + CD + "a list with " + str(len(d)) + " item(s)" + CX)
+        for v in d[:5]:
+            show = json.dumps(v)
+            if len(show) > 60:
+                show = show[:60] + "..."
+            lines.append("      " + CD + "- " + CX + CG + show + CX)
+    else:
+        lines.append("    " + CD + "just a " + type(d).__name__ + " value" + CX)
+    return lines
+
+
+def compare_lines(text, files):
+    lines = []
+    lines.append(section("compare"))
+    bits = text.split()
+    nums = []
+    for b in bits:
+        if b == "--file":
+            continue
+        digits = ""
+        for ch in b:
+            if ch.isdigit():
+                digits = digits + ch
+        if digits != "":
+            nums.append(int(digits))
+    if len(nums) < 2:
+        lines.append("  " + CD + "like: " + CX + CY + "compare --file 1 --file 3" + CX)
+        return lines
+    a = nums[0]
+    b = nums[1]
+    if a < 1 or a > len(files) or b < 1 or b > len(files):
+        lines.append("  " + CD + "i only hold " + CX + CY + str(len(files)) + CX + CD + " file(s)" + CX)
+        return lines
+    fa = files[a - 1]
+    fb = files[b - 1]
+    if not fa["ok"] or not fb["ok"]:
+        lines.append("  " + CYL + "one of them can't even be read" + CX)
+        return lines
+    lines.append("  " + CY + fa["name"] + CX + CD + "  vs  " + CX + CY + fb["name"] + CX)
+    ma = collect_marks([fa])
+    mb = collect_marks([fb])
+    shared = []
+    for key in ma:
+        if key in mb:
+            shared.append(key)
+    if len(shared) == 0:
+        lines.append("  " + CYL + "no shared identifiers, these two look unrelated" + CX)
+    else:
+        for key in shared:
+            kk = key.split(":", 1)
+            lines.append("  " + CG + kk[1] + CX + CD + " (" + kk[0] + ") is in both files" + CX)
+    onlya = []
+    for k in fa["data"]:
+        if k not in fb["data"]:
+            onlya.append(k)
+    onlyb = []
+    for k in fb["data"]:
+        if k not in fa["data"]:
+            onlyb.append(k)
+    a_txt = ", ".join(onlya)
+    if len(onlya) == 0:
+        a_txt = "none"
+    b_txt = ", ".join(onlyb)
+    if len(onlyb) == 0:
+        b_txt = "none"
+    lines.append("  " + CD + "keys only in the first: " + CX + CY + a_txt + CX)
+    lines.append("  " + CD + "keys only in the second: " + CX + CY + b_txt + CX)
+    if len(shared) > 0:
+        lines.append("  " + CD + "verdict: " + CX + CG + "same person shows up in both" + CX)
+    return lines
+
+
+def bad_lines(files):
+    lines = []
+    lines.append(section("broken files"))
+    bads = []
+    for f in files:
+        if not f["ok"]:
+            bads.append(f)
+    if len(bads) == 0:
+        lines.append("  " + CG + "none, every file i hold reads fine" + CX)
+        return lines
+    for f in bads:
+        lines.append("  " + CYL + f["name"] + CX + CD + " -> " + f["error"] + CX)
+        if f["error"] == "not a proper json file":
+            lines.append("      " + CD + "fix hint: a missing } or an extra , usually breaks it" + CX)
+        if f["error"] == "file not found":
+            lines.append("      " + CD + "fix hint: it moved or got renamed, clear re-scans everything" + CX)
+    lines.append("  " + CD + str(len(bads)) + " broken of " + str(len(files)) + CX)
+    return lines
+
+
+def dups_lines(files):
+    lines = []
+    lines.append(section("duplicates"))
+    seen = {}
+    groups = {}
+    for f in files:
+        if not f["ok"]:
+            continue
+        key = json.dumps(f["data"], sort_keys=True)
+        if key not in seen:
+            seen[key] = f["name"]
+        else:
+            if key not in groups:
+                groups[key] = [seen[key]]
+            groups[key].append(f["name"])
+    if len(groups) == 0:
+        lines.append("  " + CG + "no duplicate files, everything i hold is unique" + CX)
+        return lines
+    for key in groups:
+        lines.append("  " + CYL + "same data in: " + CX + CY + ", ".join(groups[key]) + CX)
+    lines.append("  " + CD + "you can delete all but one in each group" + CX)
+    return lines
+
+
+def tip_lines():
+    sec = time.strftime("%S")
+    i = int(sec) % len(TIPS)
+    return [CD + "[tip] " + CX + CY + TIPS[i] + CX]
+
+
 MENU_ROWS = [
     ["identity builder", "pulls every name, username, email and phone into one profile"],
     ["site map", "every site and platform where the person shows up"],
     ["timeline", "sorts all the saved events by time"],
     ["link digger", "digs out every link and which domains they point at"],
     ["cross match", "finds the same person repeated across files"],
+    ["connection map", "draws which files tie together through shared identifiers"],
     ["deep scan", "walks every value in every file, pulls emails, phones, urls and dates"],
     ["shape forge", "forges name shapes and marks the ones already confirmed in the files"],
     ["auto research", "builds its own plan, runs everything, arranges the folder"],
@@ -383,9 +770,9 @@ def draw_menu(name, sel):
     for row in MENU_ROWS:
         num = str(i + 1)
         if i == sel:
-            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "— " + row[1] + CX)
+            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "- " + row[1] + CX)
         else:
-            print(" " + CD + "  " + num + ". " + row[0] + " — " + row[1] + CX)
+            print(" " + CD + "  " + num + ". " + row[0] + " - " + row[1] + CX)
         i = i + 1
 
 
@@ -467,7 +854,7 @@ def run_menu(name):
             return None
         if key == "enter":
             return sel + 1
-        if key in ("1", "2", "3", "4", "5", "6", "7", "8"):
+        if key in ("1", "2", "3", "4", "5", "6", "7", "8", "9"):
             return int(key)
         erase_menu()
 
@@ -536,7 +923,7 @@ def alg_identity(files):
                 if only_num and len(digs) >= 10 and len(digs) <= 15:
                     uniq_add(phones, s.strip())
     lines = []
-    lines.append(CD + "── " + CX + CW + "identity builder" + CX + CD + " ──" + CX)
+    lines.append(section("identity builder"))
     if len(names) == 0:
         lines.append("  " + CD + "name(s): none on record" + CX)
     else:
@@ -605,7 +992,7 @@ def alg_sites(files):
         if "odd" in d:
             odd = odd + len(d.get("odd", []))
     lines = []
-    lines.append(CD + "── " + CX + CW + "site map" + CX + CD + " ──" + CX)
+    lines.append(section("site map"))
     if len(sites) == 0:
         lines.append("  " + CD + "no site hits in these files" + CX)
     else:
@@ -625,7 +1012,7 @@ def alg_sites(files):
     return "site map", findings, lines
 
 
-def alg_timeline(files):
+def collect_events(files):
     events = []
     for fname, d in all_data(files):
         if "items" in d and type(d["items"]) == dict:
@@ -655,12 +1042,17 @@ def alg_timeline(files):
         if "q" in d and "got" in d:
             events.append([str(d.get("when") or "unknown time"), "web search for \"" + str(d.get("q", "?")) + "\""])
     events.sort(key=lambda e: e[0])
+    return events
+
+
+def alg_timeline(files):
+    events = collect_events(files)
     days = {}
     for e in events:
         day = e[0][:10]
         days[day] = days.get(day, 0) + 1
     lines = []
-    lines.append(CD + "── " + CX + CW + "timeline" + CX + CD + " ──" + CX)
+    lines.append(section("timeline"))
     if len(events) == 0:
         lines.append("  " + CD + "no events with times in these files" + CX)
     else:
@@ -726,7 +1118,7 @@ def alg_links(files):
         else:
             other[dom] = doms[dom]
     lines = []
-    lines.append(CD + "── " + CX + CW + "link digger" + CX + CD + " ──" + CX)
+    lines.append(section("link digger"))
     if len(urls) == 0:
         lines.append("  " + CD + "no links saved in these files" + CX)
     else:
@@ -749,7 +1141,7 @@ def alg_links(files):
     return "link digger", findings, lines
 
 
-def alg_match(files):
+def collect_marks(files):
     marks = {}
     for fname, d in all_data(files):
         vals = []
@@ -783,12 +1175,39 @@ def alg_match(files):
                 marks[key] = []
             if fname not in marks[key]:
                 marks[key].append(fname)
+    return marks
+
+
+def alg_conn(files):
+    marks = collect_marks(files)
+    lines = []
+    lines.append(section("connection map"))
+    links = {}
+    for key in marks:
+        if len(marks[key]) > 1:
+            links[key] = marks[key]
+    nconn = 0
+    if len(links) == 0:
+        lines.append("  " + CD + "no identifier connects these files" + CX)
+        lines.append("  " + CD + "verdict: " + CX + CYL + "they look like separate people or separate hunts" + CX)
+    else:
+        for key in links:
+            bits = key.split(":", 1)
+            nconn = nconn + len(links[key]) - 1
+            lines.append("  " + CY + bits[1] + CX + CD + " (" + bits[0] + ") ties together:" + CX)
+            lines.append("    " + CG + (" <-> ".join(links[key])) + CX)
+        lines.append("  " + CD + "total: " + CX + CY + str(len(links)) + CX + CD + " shared identifier(s), " + CX + CG + str(nconn) + CX + CD + " connection(s) drawn" + CX)
+    return "connection map", links, lines
+
+
+def alg_match(files):
+    marks = collect_marks(files)
     repeats = {}
     for key in marks:
         if len(marks[key]) > 1:
             repeats[key] = marks[key]
     lines = []
-    lines.append(CD + "── " + CX + CW + "cross match" + CX + CD + " ──" + CX)
+    lines.append(section("cross match"))
     if len(repeats) == 0:
         lines.append("  " + CD + "no identifier shows up in more than one file" + CX)
         lines.append("  " + CD + "verdict: " + CX + CYL + "too thin to confirm the same person" + CX)
@@ -844,7 +1263,7 @@ def alg_deep(files):
                 if only_num and len(digs) >= 10 and len(digs) <= 15:
                     uniq_add(phones, s.strip())
     lines = []
-    lines.append(CD + "── " + CX + CW + "deep scan" + CX + CD + " ──" + CX)
+    lines.append(section("deep scan"))
     lines.append("  " + CD + "walked every value in " + str(nfiles) + " file(s), even the nested spots:" + CX)
     lines.append("    " + CD + "emails " + CX + bar_num(len(emails), 10, 12) + " " + CY + str(len(emails)) + CX)
     lines.append("    " + CD + "phones " + CX + bar_num(len(phones), 10, 12) + " " + CY + str(len(phones)) + CX)
@@ -908,7 +1327,7 @@ def alg_names(files):
             for p in d["items"].get("plans", []):
                 uniq_add(names, p.get("name"))
     lines = []
-    lines.append(CD + "── " + CX + CW + "shape forge" + CX + CD + " ──" + CX)
+    lines.append(section("shape forge"))
     if len(names) == 0:
         lines.append("  " + CD + "no real name found to forge shapes from" + CX)
         return "shape forge", {"shapes": {}}, lines
@@ -952,6 +1371,7 @@ ALGS = [
     ("timeline", alg_timeline),
     ("link digger", alg_links),
     ("cross match", alg_match),
+    ("connection map", alg_conn),
     ("deep scan", alg_deep),
     ("shape forge", alg_names),
 ]
@@ -1022,6 +1442,8 @@ def auto_research(name, files):
                 plan.append("cross match")
     if len(files) > 1 and "cross match" not in plan:
         plan.append("cross match")
+    if len(files) > 1 and "connection map" not in plan:
+        plan.append("connection map")
     if "deep scan" not in plan:
         plan.append("deep scan")
     if len(plan) == 0:
@@ -1063,13 +1485,17 @@ def auto_research(name, files):
     nrep = 0
     if "cross match" in findings_all:
         nrep = len(findings_all["cross match"])
-    lines.append(CD + "── " + CX + CW + "research summary" + CX + CD + " ──" + CX)
+    lines.append(section("research summary"))
     lines.append("  " + CD + "files held    " + CX + bar_num(len(held), 20, 12) + " " + CY + str(len(held)) + CX)
     lines.append("  " + CD + "sites found   " + CX + bar_num(nsites, 20, 12) + " " + CY + str(nsites) + CX)
     lines.append("  " + CD + "events timed  " + CX + bar_num(nevents, 20, 12) + " " + CY + str(nevents) + CX)
     lines.append("  " + CD + "links dug     " + CX + bar_num(nlinks, 20, 12) + " " + CY + str(nlinks) + CX)
     lines.append("  " + CD + "identity bits " + CX + bar_num(nident, 15, 12) + " " + CY + str(nident) + CX)
     lines.append("  " + CD + "cross matches " + CX + bar_num(nrep, 10, 12) + " " + CY + str(nrep) + CX)
+    nconn = 0
+    if "connection map" in findings_all:
+        nconn = len(findings_all["connection map"])
+    lines.append("  " + CD + "connections   " + CX + bar_num(nconn, 10, 12) + " " + CY + str(nconn) + CX)
     ndeep = 0
     if "deep scan" in findings_all:
         ds = findings_all["deep scan"]
@@ -1089,9 +1515,9 @@ def auto_research(name, files):
 
 def run_research(pick, name, files):
     who = name if name != "" else "unknown"
-    if pick < 1 or pick > 8:
+    if pick < 1 or pick > 9:
         return ([CD + "[research]" + CX + " " + CYL + "no algorithm number " + str(pick) + CX], None)
-    if pick == 8:
+    if pick == 9:
         return auto_research(who, files)
     title, fn = ALGS[pick - 1]
     t, findings, lines = fn(files)
@@ -1104,7 +1530,7 @@ def run_research(pick, name, files):
     return lines, None
 
 
-def run_cmd(text, files):
+def run_cmd(text, files, name=""):
     t = text.strip().lower()
     if t == "":
         return {"lines": [], "name": None, "files": None}
@@ -1114,6 +1540,31 @@ def run_cmd(text, files):
         return {"lines": check_lines(text, files), "name": None, "files": None}
     if t in ("risk", "risk graph", "riskgraph"):
         return {"lines": risk_lines(files), "name": None, "files": None}
+    if t in ("who", "profile"):
+        return {"lines": who_lines(name, files), "name": None, "files": None}
+    if t in ("stats", "counts"):
+        return {"lines": stats_lines(files), "name": None, "files": None}
+    if t.startswith("find"):
+        return {"lines": find_lines(text.strip()[4:], files), "name": None, "files": None}
+    if t in ("recent", "latest"):
+        return {"lines": recent_lines(files), "name": None, "files": None}
+    if t.startswith("since"):
+        return {"lines": since_lines(text.strip()[5:], files), "name": None, "files": None}
+    if t in ("files", "list"):
+        return {"lines": files_lines(files), "name": None, "files": None}
+    if t.startswith("peek"):
+        return {"lines": peek_lines(text, files), "name": None, "files": None}
+    if t.startswith("compare"):
+        return {"lines": compare_lines(text, files), "name": None, "files": None}
+    if t in ("bad", "broken"):
+        return {"lines": bad_lines(files), "name": None, "files": None}
+    if t in ("dups", "duplicates", "dupes"):
+        return {"lines": dups_lines(files), "name": None, "files": None}
+    if t in ("tip", "tips"):
+        return {"lines": tip_lines(), "name": None, "files": None}
+    if t in ("clear", "unlock", "reset"):
+        fresh = read_all(all_json_files())
+        return {"lines": [CD + "[clear]" + CX + " " + CG + "target dropped, holding every file again (" + CX + CY + str(len(fresh)) + CX + CG + ")" + CX], "name": None, "files": fresh}
     if t.startswith("target"):
         name = parse_name(text)
         found = find_name_files(name) if name != "" else []
@@ -1152,7 +1603,7 @@ def run_mode(names):
         if a == "":
             continue
         try:
-            res = run_cmd(a, files)
+            res = run_cmd(a, files, cur)
         except Exception as e:
             res = {"lines": [CD + "[ai]" + CX + " " + CYL + "choked on that one (" + str(e) + ")" + CX], "name": None, "files": None}
         for ln in res["lines"]:
@@ -1178,11 +1629,8 @@ def run_mode(names):
         print()
 
 
-def start(paths):
-    all_paths = []
-    for p in paths:
-        if os.path.isfile(p) and p not in all_paths:
-            all_paths.append(p)
+def all_json_files():
+    paths = []
     for root, dirs, names in os.walk("."):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in names:
@@ -1190,9 +1638,22 @@ def start(paths):
                 stem = f[:-5].lower()
                 if stem.startswith("research_"):
                     continue
-                full = os.path.join(root, f)
-                if full not in all_paths:
-                    all_paths.append(full)
+                paths.append(os.path.join(root, f))
+    paths.sort()
+    return paths
+
+
+def start(paths):
+    all_paths = []
+    for p in paths:
+        if os.path.isfile(p):
+            full = os.path.abspath(p)
+            if full not in all_paths:
+                all_paths.append(full)
+    for p in all_json_files():
+        full = os.path.abspath(p)
+        if full not in all_paths:
+            all_paths.append(full)
     all_paths.sort()
     all_files = read_all(all_paths)
     if len(all_files) == 0:
