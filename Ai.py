@@ -82,7 +82,7 @@ def open_lines(files):
         lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
         num = num + 1
     lines.append("")
-    lines.append(CD + "quick helps: " + CX + CY + "who" + CX + CD + " me, " + CX + CY + "stats" + CX + CD + " everything, " + CX + CY + "find <word>" + CX + CD + " anywhere, " + CX + CY + "files" + CX + CD + " the list, " + CX + CY + "tip" + CX + CD + " for a trick" + CX)
+    lines.append(CD + "quick helps: " + CX + CY + "who" + CX + CD + " me, " + CX + CY + "stats" + CX + CD + " everything, " + CX + CY + "find <word>" + CX + CD + " anywhere, " + CX + CY + "pilot" + CX + CD + " runs missions, " + CX + CY + "tip" + CX + CD + " for a trick" + CX)
     lines.append(CD + "AI --help shows what i can do. exit leaves." + CX)
     return lines
 
@@ -108,6 +108,7 @@ def help_lines():
     lines.append("  " + CY + "clear" + CX + "              " + CD + "drop the target lock, go back to every file" + CX)
     lines.append("  " + CY + "tip" + CX + "               " + CD + "one small trick to make life easier" + CX)
     lines.append("  " + CY + "brain" + CX + "             " + CD + "reopens the 7 questions after an auto research" + CX)
+    lines.append("  " + CY + "pilot" + CX + "             " + CD + "tell it a mission, it plans and runs it step by step" + CX)
     lines.append("  " + CY + "exit" + CX + "               " + CD + "leave ai mode, back to the terminal" + CX)
     return lines
 
@@ -405,6 +406,7 @@ TIPS = [
     "since 2026-11-25 shows everything that happened after that day.",
     "clear drops the target lock and goes back to every file.",
     "the menu runs on arrow keys, enter to run, q to leave, any time.",
+    "pilot is the do-it-for-me mode: say the mission once, it plans and runs it.",
 ]
 
 
@@ -778,9 +780,9 @@ def draw_menu(name, sel):
     for row in MENU_ROWS:
         num = str(i + 1)
         if i == sel:
-            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "— " + row[1] + CX)
+            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "- " + row[1] + CX)
         else:
-            print(" " + CD + "  " + num + ". " + row[0] + " — " + row[1] + CX)
+            print(" " + CD + "  " + num + ". " + row[0] + " - " + row[1] + CX)
         i = i + 1
 
 
@@ -1496,12 +1498,12 @@ def brain_intro(facts, name):
     who = name if name != "" else "this person"
     lines = []
     lines.append(hr())
-    lines.append("  " + CY + CB + "THE BRAIN" + CX + CD + " — i read every finding about " + CX + CY + who + CX + CD + ", ask me what to do with it" + CX)
+    lines.append("  " + CY + CB + "THE BRAIN" + CX + CD + " - i read every finding about " + CX + CY + who + CX + CD + ", ask me what to do with it" + CX)
     lines.append(hr())
     opts = brain_options(facts)
     i = 1
     for r in opts:
-        lines.append("  " + CY + str(i) + "." + CX + " " + CW + r[0] + CX + CD + " — " + r[1] + CX)
+        lines.append("  " + CY + str(i) + "." + CX + " " + CW + r[0] + CX + CD + " - " + r[1] + CX)
         i = i + 1
     lines.append("  " + CD + "pick a number 1-7 (like 3), or " + CX + CY + "q" + CX + CD + " to leave the brain" + CX)
     return lines
@@ -1537,7 +1539,7 @@ def brain_answer(pick, facts, name, files):
         if facts["shapes_known"] > 0:
             lines.append("  " + CD + "on top of that " + CX + CG + str(facts["shapes_known"]) + CX + CD + " guessed username shape(s) are already confirmed in the data, so the naming pattern is real and predictable" + CX)
         if len(facts["sites_list"]) >= 3 and len(facts["emails"]) > 0:
-            lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a wide, findable trail — sites, mail and a repeating handle pattern" + CX)
+            lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a wide, findable trail - sites, mail and a repeating handle pattern" + CX)
         else:
             lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a thin trail, more digging is needed before the picture is solid" + CX)
     if pick == 2:
@@ -1555,7 +1557,7 @@ def brain_answer(pick, facts, name, files):
         advice["dork surface"] = "those saved dork hits are ready-made searches about them, one paste away for anybody"
         advice["identity spread"] = "the same handle pattern everywhere makes cross-site linking trivial, breaking the pattern helps"
         for r in ranked:
-            lines.append("  " + CW + r[0].ljust(16) + CX + CD + str(r[1]) + "/" + str(r[2]) + " — " + r[3] + CX)
+            lines.append("  " + CW + r[0].ljust(16) + CX + CD + str(r[1]) + "/" + str(r[2]) + " - " + r[3] + CX)
             lines.append("      " + CD + "what it means: " + CX + CY + advice.get(r[0], "keep an eye on it") + CX)
         lines.append("  " + CD + "all together that is " + CX + CB + str(total) + "/100" + CX)
         if total >= 50:
@@ -1579,7 +1581,7 @@ def brain_answer(pick, facts, name, files):
             step = step + 1
             did = True
         if len(facts["phones"]) == 0 and len(facts["sites_list"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "no phone on record — profile pages on " + CX + CY + facts["sites_list"][0] + CX + CD + " often hold one, read them closely" + CX)
+            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "no phone on record - profile pages on " + CX + CY + facts["sites_list"][0] + CX + CD + " often hold one, read them closely" + CX)
             step = step + 1
             did = True
         if len(facts["links_list"]) == 0:
@@ -1587,7 +1589,7 @@ def brain_answer(pick, facts, name, files):
             step = step + 1
             did = True
         if len(facts["events"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "the timeline is thin — archive.org snapshots of the found profiles can add older history" + CX)
+            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "the timeline is thin - archive.org snapshots of the found profiles can add older history" + CX)
             step = step + 1
             did = True
         lines.append("  " + CG + str(step) + "." + CX + " " + CD + "rerun " + CX + CY + "risk" + CX + CD + " after each new find and watch the score move, that tells you if the find was real" + CX)
@@ -1599,7 +1601,7 @@ def brain_answer(pick, facts, name, files):
         if len(facts["emails"]) > 0:
             lines.append("  " + CD + "- the mail(s) on record can be sent removal/deindex requests, and new signups should use an alias nobody can tie back" + CX)
         if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail, good instinct — keep signup mail separate from real mail" + CX)
+            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail, good instinct - keep signup mail separate from real mail" + CX)
         if len(facts["sites_list"]) > 0:
             lines.append("  " + CD + "- each of the " + str(len(facts["sites_list"])) + " site(s) is a profile that can go private, strip personal fields and drop the dead ones" + CX)
         if len(facts["phones"]) > 0:
@@ -1609,7 +1611,7 @@ def brain_answer(pick, facts, name, files):
         if len(facts["events"]) > 3:
             lines.append("  " + CD + "- the record shows steady activity, spacing it out and mixing devices blurs the trail" + CX)
         lines.append("  " + CD + "- and in your own folder: " + CX + CY + "dups" + CX + CD + " finds double files, keeping one copy is less to leak" + CX)
-        lines.append("  " + CD + "note: that is the defensive read — the same map works for protecting yourself" + CX)
+        lines.append("  " + CD + "note: that is the defensive read - the same map works for protecting yourself" + CX)
     if pick == 5:
         events = facts["events"]
         lines.append(section("5. the story so far"))
@@ -1660,7 +1662,7 @@ def brain_answer(pick, facts, name, files):
         lines.append(section("6. what looks suspicious"))
         flags = 0
         if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail — throwaway identity on purpose, worth a closer look" + CX)
+            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail - throwaway identity on purpose, worth a closer look" + CX)
             flags = flags + 1
         if facts["odd"] > 0:
             lines.append("  " + CYL + "- " + str(facts["odd"]) + " odd thing(s) were noted during the sweeps, odd usually means resurfaced or ghost content" + CX)
@@ -1672,13 +1674,13 @@ def brain_answer(pick, facts, name, files):
             lines.append("  " + CYL + "- " + str(facts["nfiles"]) + " files and zero connections: check you are not mixing two different people" + CX)
             flags = flags + 1
         if facts["shapes_fresh"] > 10:
-            lines.append("  " + CYL + "- " + str(facts["shapes_fresh"]) + " fresh shapes is a lot — if some already exist on sites, someone may be copying the identity" + CX)
+            lines.append("  " + CYL + "- " + str(facts["shapes_fresh"]) + " fresh shapes is a lot - if some already exist on sites, someone may be copying the identity" + CX)
             flags = flags + 1
         if facts["deep_dates"] > 0 and len(facts["events"]) == 0:
             lines.append("  " + CYL + "- dates hide in the values but no timed events exist, the history is there, just unlabeled" + CX)
             flags = flags + 1
         if flags == 0:
-            lines.append("  " + CG + "nothing jumps out, the picture is clean — no burners, no gaps, no ghosts" + CX)
+            lines.append("  " + CG + "nothing jumps out, the picture is clean - no burners, no gaps, no ghosts" + CX)
         else:
             lines.append("  " + CD + str(flags) + " thing(s) worth a second look, listed above" + CX)
     if pick == 7:
@@ -1697,7 +1699,7 @@ def brain_answer(pick, facts, name, files):
 def report_lines(facts, name, files):
     who = name if name != "" else "unknown"
     rep = []
-    rep.append("FULL RESEARCH REPORT — " + who)
+    rep.append("FULL RESEARCH REPORT - " + who)
     rep.append("written by the brain on " + time.strftime("%Y-%m-%d %H:%M:%S"))
     rep.append("")
     rep.append("[profile]")
@@ -1930,6 +1932,320 @@ def run_research(pick, name, files):
     return lines, None, None
 
 
+PILOT_MISSIONS = [
+    ["the whole workup", "lock on, auto research everything, risk score, brain takes questions"],
+    ["quick pulse", "fast facts, risk graph and stats, light and quick"],
+    ["the mail hunt", "deep scan digs out hidden mail, then i hunt every @ in the files"],
+    ["fresh name hunt", "shape forge forges new usernames, site map sweeps the platforms"],
+    ["the web trail", "link digger pulls every url, then i hunt http in every value"],
+    ["clean the folder", "find duplicate files, then arrange everything into the target folder"],
+    ["tell it yourself", "one line in your own words, i map it to steps myself"],
+]
+
+PILOT_RESEARCH_SAY = {
+    1: ["running the identity builder", "many files, one profile"],
+    2: ["sweeping the sites for the name", "sites are where names become profiles"],
+    3: ["sorting every saved event by time", "order makes the story readable"],
+    4: ["digging out every link and its domains", "the web trail is where people slip"],
+    5: ["cross matching the files", "same person, different files, worth checking"],
+    6: ["drawing the connection map", "shows if the files are even the same person"],
+    7: ["deep scan, walking every nested value", "it sees mail, phones, urls and dates flat reads miss"],
+    8: ["forging username shapes from the names", "one real name gives a dozen fresh handles"],
+    9: ["auto research, nine algorithms back to back", "this is where every finding comes from"],
+}
+
+PILOT_FIND_SAY = {
+    "@": ["hunting every @ through all the files", "mail hides in plain text"],
+    "+": ["hunting + numbers through all the files", "phones hide in notes"],
+    "http": ["hunting http through every value", "urls hide in nested junk"],
+}
+
+PILOT_TAIL_SAY = {
+    "risk": ["scoring the exposure at the end", "a number beats a feeling"],
+    "stats": ["counting everything i hold, in bars", "you see the size of the picture"],
+}
+
+PILOT_DONE = [
+    "done, that bit's in the bank.",
+    "clean, noting it and moving on.",
+    "got it. that adds to the picture.",
+    "nice, that's the kind of thing i wanted.",
+    "logged it. next move coming up.",
+]
+
+
+def pilot_steps_for(mission):
+    steps = []
+    if mission == 1:
+        steps.append({"say": "pulling the fast facts first, a base line before anything deep", "why": "i need to know who we even have", "kind": "who", "arg": ""})
+        steps.append({"say": "now the big one: auto research, nine algorithms back to back", "why": PILOT_RESEARCH_SAY[9][1], "kind": "research", "arg": 9})
+        steps.append({"say": "scoring how exposed all of that leaves you", "why": PILOT_TAIL_SAY["risk"][1], "kind": "risk", "arg": ""})
+    if mission == 2:
+        steps.append({"say": "reading the fast facts on the lock", "why": "always start with what you hold", "kind": "who", "arg": ""})
+        steps.append({"say": "drawing the risk graph", "why": "the fastest honest answer", "kind": "risk", "arg": ""})
+        steps.append({"say": "counting everything i hold, in bars", "why": PILOT_TAIL_SAY["stats"][1], "kind": "stats", "arg": ""})
+    if mission == 3:
+        steps.append({"say": PILOT_RESEARCH_SAY[7][0], "why": PILOT_RESEARCH_SAY[7][1], "kind": "research", "arg": 7})
+        steps.append({"say": PILOT_FIND_SAY["@"][0], "why": PILOT_FIND_SAY["@"][1], "kind": "find", "arg": "@"})
+    if mission == 4:
+        steps.append({"say": PILOT_RESEARCH_SAY[8][0], "why": PILOT_RESEARCH_SAY[8][1], "kind": "research", "arg": 8})
+        steps.append({"say": PILOT_RESEARCH_SAY[2][0], "why": PILOT_RESEARCH_SAY[2][1], "kind": "research", "arg": 2})
+    if mission == 5:
+        steps.append({"say": PILOT_RESEARCH_SAY[4][0], "why": PILOT_RESEARCH_SAY[4][1], "kind": "research", "arg": 4})
+        steps.append({"say": PILOT_FIND_SAY["http"][0], "why": PILOT_FIND_SAY["http"][1], "kind": "find", "arg": "http"})
+    if mission == 6:
+        steps.append({"say": "looking for files holding the exact same data", "why": "duplicates are dead weight and risk", "kind": "dups", "arg": ""})
+        steps.append({"say": "arranging everything into the target's folder", "why": "one person, one folder, easy life", "kind": "arrange", "arg": ""})
+    return steps
+
+
+def pilot_parse(text, name, files):
+    words = []
+    for w in text.lower().split():
+        w2 = w.strip(",.!?;:")
+        if w2 != "":
+            words.append(w2)
+    steps = []
+    tgt = ""
+    for w in words:
+        for kn in known_names(files):
+            if w == kn.lower() and tgt == "":
+                tgt = kn
+    if tgt != "" and tgt != name:
+        steps.append({"say": "locking onto " + tgt + " first", "why": "you named it, i focus there", "kind": "target", "arg": tgt})
+    hits = []
+    for w in words:
+        if w in ("workup", "everything", "full", "auto", "research", "all"):
+            hits.append("workup")
+        if w in ("risk", "exposed", "exposure", "score", "leak"):
+            hits.append("risk")
+        if w in ("mail", "emails", "email"):
+            hits.append("mail")
+        if w in ("phone", "phones", "number", "numbers"):
+            hits.append("phone")
+        if w in ("name", "names", "username", "usernames", "handle", "handles", "shape", "shapes", "imperson", "impersonator"):
+            hits.append("names")
+        if w in ("web", "link", "links", "url", "urls", "online", "search"):
+            hits.append("web")
+        if w in ("clean", "dup", "dups", "double", "doubles", "tidy", "arrange", "sort", "folder"):
+            hits.append("clean")
+        if w in ("recent", "when", "timeline", "history", "story"):
+            hits.append("story")
+        if w in ("stats", "stat", "size", "count", "counts"):
+            hits.append("stats")
+    picks = []
+    finds = []
+    tails = []
+    fresh_hits = []
+    for h in hits:
+        if h not in fresh_hits:
+            fresh_hits.append(h)
+    for h in fresh_hits:
+        if h == "workup":
+            picks.append(9)
+            tails.append("risk")
+        if h == "risk":
+            steps.append({"say": "reading the fast facts first", "why": "context before the score", "kind": "who", "arg": ""})
+            tails.append("risk")
+        if h == "mail":
+            picks.append(7)
+            finds.append("@")
+        if h == "phone":
+            picks.append(7)
+            finds.append("+")
+        if h == "names":
+            picks.append(8)
+            picks.append(2)
+        if h == "web":
+            picks.append(4)
+            finds.append("http")
+        if h == "clean":
+            steps.append({"say": "looking for files holding the exact same Data", "why": "duplicates are dead weight", "kind": "dups", "arg": ""})
+            steps.append({"say": "arranging everything into the target's folder", "why": "one person, one folder", "kind": "arrange", "arg": ""})
+        if h == "story":
+            steps.append({"say": "reading the newest saved events", "why": "the quick story before the full one", "kind": "recent", "arg": ""})
+            picks.append(3)
+        if h == "stats":
+            tails.append("stats")
+    fresh = []
+    for p in picks:
+        if p not in fresh:
+            fresh.append(p)
+    for p in fresh:
+        steps.append({"say": PILOT_RESEARCH_SAY[p][0], "why": PILOT_RESEARCH_SAY[p][1], "kind": "research", "arg": p})
+    for w in ("@", "+", "http"):
+        if w in finds:
+            steps.append({"say": PILOT_FIND_SAY[w][0], "why": PILOT_FIND_SAY[w][1], "kind": "find", "arg": w})
+    fresh_tails = []
+    for tl in tails:
+        if tl not in fresh_tails:
+            fresh_tails.append(tl)
+    for tl in fresh_tails:
+        steps.append({"say": PILOT_TAIL_SAY[tl][0], "why": PILOT_TAIL_SAY[tl][1], "kind": tl, "arg": ""})
+    if len(steps) == 1 and steps[0]["kind"] == "target":
+        steps.append({"say": "reading the fast facts on " + tgt, "why": "always start with what you hold", "kind": "who", "arg": ""})
+    if len(steps) == 0:
+        return None
+    return steps
+
+
+def pilot_do_step(step, name, files):
+    kind = step["kind"]
+    arg = step["arg"]
+    out = {"lines": [], "files": None, "name": None, "finds": None}
+    if kind == "who":
+        out["lines"] = who_lines(name, files)
+    if kind == "risk":
+        out["lines"] = risk_lines(files)
+    if kind == "stats":
+        out["lines"] = stats_lines(files)
+    if kind == "recent":
+        out["lines"] = recent_lines(files)
+    if kind == "dups":
+        out["lines"] = dups_lines(files)
+    if kind == "find":
+        out["lines"] = find_lines(arg, files)
+    if kind == "target":
+        found = find_name_files(arg)
+        if len(found) > 0:
+            out["lines"] = target_lines(arg, files)
+            out["name"] = arg
+            out["files"] = found
+        else:
+            out["lines"] = [CYL + "no files for " + arg + ", keeping the target as is" + CX]
+    if kind == "arrange":
+        safe, moved = arrange_folder(name)
+        if safe == "":
+            out["lines"] = [CYL + "nothing to arrange, no target folder yet" + CX]
+        else:
+            out["lines"] = [CG + "tucked " + str(len(moved)) + " file(s) into " + CX + CY + safe + "/" + CX]
+            for m in moved:
+                out["lines"].append("  " + CD + "- " + CX + CW + m + CX)
+    if kind == "research":
+        lines, newfiles, finds = run_research(arg, name, files)
+        out["lines"] = lines
+        out["files"] = newfiles
+        out["finds"] = finds
+    return out
+
+
+def run_pilot(name, files):
+    print()
+    print(" " + CD + "" + CX + " " + CY + CB + "THE PILOT" + CX + " " + CD + "" + CX)
+    print(" " + CD + "you talk, i work. pick a mission, or say it in your own" + CX)
+    print(" " + CD + "words. i build a plan, show it to you, and only run it" + CX)
+    print(" " + CD + "when you say go. every step shows up right here." + CX)
+    print()
+    cur = name
+    held = files
+    print(" " + CW + "the missions:" + CX)
+    i = 1
+    for m in PILOT_MISSIONS:
+        print(" " + CY + str(i) + "." + CX + " " + CW + m[0] + CX + CD + " - " + m[1] + CX)
+        i = i + 1
+    print()
+    while True:
+        print(" " + CD + "pick 1-7, or say a mission in your own words. " + CX + CY + "q" + CX + CD + " leaves" + CX)
+        try:
+            a = input(" " + CY + CB + "pilot" + CX + CD + " > " + CX).strip()
+        except EOFError:
+            print()
+            return cur, held
+        except KeyboardInterrupt:
+            print()
+            return cur, held
+        if a.lower() in ("q", "quit", "exit", "back", "leave"):
+            print(" " + CD + "pilot standing down, back to the ai prompt" + CX)
+            print()
+            return cur, held
+        if a == "":
+            continue
+        steps = []
+        mission = ""
+        digits = ""
+        for ch in a:
+            if ch.isdigit():
+                digits = digits + ch
+        if digits != "" and int(digits) >= 1 and int(digits) <= 7 and len(a) <= 2:
+            if int(digits) == 7:
+                print(" " + CD + "[pilot] tell me the mission in your own words, one line:" + CX)
+                try:
+                    a2 = input(" " + CY + CB + "pilot" + CX + CD + " your mission > " + CX).strip()
+                except EOFError:
+                    print()
+                    return cur, held
+                except KeyboardInterrupt:
+                    print()
+                    return cur, held
+                if a2 == "":
+                    continue
+                a = a2
+            else:
+                steps = pilot_steps_for(int(digits))
+                mission = PILOT_MISSIONS[int(digits) - 1][0]
+        if mission == "":
+            steps = pilot_parse(a, cur, held)
+            mission = "your mission"
+        if steps is None or len(steps) == 0:
+            print(" " + CYL + "[pilot] i couldn't map that to steps yet. i understand words like:" + CX)
+            print("   " + CD + "workup, risk, mail, phone, names, web, clean, story, stats, target" + CX)
+            print("   " + CD + "or pick a mission number 1-7" + CX)
+            print()
+            continue
+        print()
+        print(" " + CYL + "[pilot]" + CX + " " + CW + "mission: " + mission + CX + CD + ". here's my plan, " + CX + CY + str(len(steps)) + CX + CD + " step(s):" + CX)
+        i = 1
+        for s in steps:
+            print("   " + CY + str(i) + "." + CX + " " + CW + s["say"] + CX)
+            print("      " + CD + "why: " + s["why"] + CX)
+            i = i + 1
+        print(" " + CD + "[pilot] say " + CX + CY + "go" + CX + CD + " (or just enter) and i run it. anything else and i hold." + CX)
+        try:
+            ok = input(" " + CY + CB + "pilot" + CX + CD + " go? > " + CX).strip().lower()
+        except EOFError:
+            print()
+            return cur, held
+        except KeyboardInterrupt:
+            print()
+            return cur, held
+        if ok not in ("", "go", "g", "run", "yes", "y", "do it", "go go"):
+            print(" " + CD + "[pilot] holding. the plan stays on the table whenever you want it." + CX)
+            print()
+            continue
+        print()
+        got_brain = None
+        i = 0
+        for s in steps:
+            i = i + 1
+            print(" " + CY + "[pilot]" + CX + " " + CW + "step " + str(i) + "/" + str(len(steps)) + CX + CD + " - " + s["say"] + CX)
+            try:
+                out = pilot_do_step(s, cur, held)
+            except Exception as e:
+                print(" " + CRD + "[pilot] that step tripped (" + str(e) + "), skipping it and moving on" + CX)
+                print()
+                continue
+            show = out["lines"]
+            for ln in show[:8]:
+                print("   " + ln)
+            if len(show) > 8:
+                print("   " + CD + "... and " + str(len(show) - 8) + " more lines, the rest lives in the files (find/peek spill them)" + CX)
+            if out["name"]:
+                cur = out["name"]
+            if out["files"] is not None:
+                held = out["files"]
+            if out["finds"] is not None:
+                got_brain = (cur, out["finds"], held)
+            print(" " + CD + "[pilot] " + PILOT_DONE[(i - 1) % len(PILOT_DONE)] + CX)
+            print()
+        print(" " + CG + "[pilot] mission done." + CX + " " + CD + "everything i found is saved where research always saves it." + CX)
+        print()
+        if got_brain is not None:
+            print(" " + CD + "[pilot] and since research ran, the brain takes over now -" + CX)
+            print(" " + CD + "it answers questions about everything i just did. 1-7, or q to skip." + CX)
+            print()
+            run_brain(got_brain[0], got_brain[1], got_brain[2])
+
+
 def run_cmd(text, files, name=""):
     t = text.strip().lower()
     if t == "":
@@ -1966,6 +2282,8 @@ def run_cmd(text, files, name=""):
         if BRAIN_LAST is None:
             return {"lines": [CD + "[brain]" + CX + " " + CYL + "no research yet. run the " + CX + CY + "menu" + CX + CYL + " and pick 9 first, then i'll know what to say" + CX], "name": None, "files": None}
         return {"lines": [], "name": None, "files": None, "brain": True}
+    if t in ("pilot", "autopilot", "mission", "agent", "go"):
+        return {"lines": [], "name": None, "files": None, "pilot": True}
     if t in ("clear", "unlock", "reset"):
         fresh = read_all(all_json_files())
         return {"lines": [CD + "[clear]" + CX + " " + CG + "target dropped, holding every file again (" + CX + CY + str(len(fresh)) + CX + CG + ")" + CX], "name": None, "files": fresh}
@@ -2016,6 +2334,8 @@ def run_mode(names):
             cur = res["name"]
         if res.get("files") is not None:
             files = res["files"]
+        if res.get("pilot"):
+            cur, files = run_pilot(cur, files)
         if res.get("brain") and BRAIN_LAST is not None:
             run_brain(BRAIN_LAST[0], BRAIN_LAST[1], BRAIN_LAST[2])
         if res.get("menu"):
