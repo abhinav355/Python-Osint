@@ -609,23 +609,38 @@ def welcome():
 
 
 def helpcmd():
-    sect("start with these four")
-    kv("search", C + "<username>" + R + D + " - find them across " + str(len(SITES)) + " sites" + R)
+    sect("the one command")
+    kv("hunt", C + "<anything>" + R + D + " - i sniff it and run the right tool. chain: " + C + "hunt a then b" + R)
+    kv("wizard", D + "i ask, you answer, i work. zero commands to remember" + R)
+    sect("going direct")
+    kv("search", C + "<username>" + R + D + " - across " + str(len(SITES)) + " sites" + R)
     kv("phone", C + "<number>" + R + D + " - country, mobile or not" + R)
     kv("email", C + "<address>" + R + D + " - pulled apart, gravatar peek" + R)
     kv("web", C + "<words>" + R + D + " - search the web for you" + R)
-    sect("when you need more")
-    kv("dork", D + "google dorks * " + C + "dork <q> run" + R + D + " fetches" + R)
-    kv("deep", D + "multi step plan for a name * asks one by one * graph at the end" + R)
-    kv("sites", D + "the site list, in piles" + R)
+    sect("digging deeper")
+    kv("dork", D + "google dorks * " + C + "dork <q> run" + R + D + " fetches * " + C + "dorksets" + R + D + " all shelves" + R)
+    kv("deep", D + "guided multi-step dig on a name, graph at the end" + R)
+    kv("ids", D + "handle variants for when the exact one finds nothing" + R)
     kv("ip", D + "rough geo, no keys" + R)
     kv("wayback", D + "does the archive have it" + R)
+    kv("sites", D + "the site list, in piles" + R)
+    sect("keeping it")
     kv("save", D + "last result -> json * " + C + "last" + R + D + " shows it" + R)
-    kv("vault", D + "everything grabbed piles up here * " + C + "vault" + R + D + " writes " + C + "flint_vault.json" + R)
-    kv("ai", D + "pick 3,5,4,7 or all * opens ai mode * " + C + "AI --help" + R + D + " inside, exit leaves" + R)
-    kv("theme", D + "dark * light * mono, recolors everything live" + R)
+    kv("vault", D + "everything piles into " + C + "flint_vault.json" + R)
+    kv("case", D + "a file per target: " + C + "case open/note/show/list/close" + R)
+    kv("report", D + "the whole picture written to a txt: " + C + "report <target>" + R)
+    kv("history", D + "everything you ran this session" + R)
+    kv("brief", D + "one screen of everything held" + R)
+    sect("the smart half")
+    kv("ai", D + "opens ai mode on the jsons here * " + C + "AI --help" + R + D + " inside" + R)
+    kv("pwned", D + "breach doors for an email, no keys" + R)
+    kv("watch", D + "re-check a url, i remember what it was" + R)
+    kv("doctor", D + "health check: libs, files, vault, folder" + R)
+    sect("comfort")
+    kv("theme", D + "dark * light * mono" + R)
+    kv("stats", D + "counting the boring things" + R)
     print()
-    print("  " + D + "tricks: " + C + "search b0b only github,steam" + R + D + " * " + C + "search b0b fast" + R + D + " * " + C + "phone codes" + R)
+    print("  " + D + "tricks: " + C + "search b0b only github,steam" + R + D + " * " + C + "search b0b fast" + R + D + " * " + C + "phone codes" + R + D + " * " + C + "next" + R + D + " tells you the move" + R)
     print()
 
 
@@ -638,6 +653,10 @@ def about():
     print(" " + D + "apart, an email gets gravatar-checked. no logins, no keys, ever." + R)
     print()
     print(" " + D + "a 200 status is a guess, not proof. treat every hit as a hint." + R)
+    print()
+    print(" " + D + "one command runs it all: " + C + "hunt <anything>" + R + D + ". it sniffs email," + R)
+    print(" " + D + "phone, name or handle and picks the tool. " + C + "next" + R + D + " suggests the move," + R)
+    print(" " + D + C + "case" + R + D + " keeps a file per target, " + C + "ai" + R + D + " does the thinking." + R)
     print()
     print(" " + D + "built it to find my own old accounts. don't be weird with it." + R)
     print()
@@ -1177,9 +1196,16 @@ def cmd_dork(rest):
     quoted = '"' + q + '"'
     sect("dorks for " + q)
     print(" " + D + "click them or let me run a few" + R)
+    shelves = list(DORKBITS)
+    if "@" in q:
+        shelves = shelves + MAILDORKS
+        print(" " + D + "(that's a mail, so i added the email shelf)" + R)
+    if " " in q:
+        shelves = shelves + NAMEDORKS
+        print(" " + D + "(that's a full name, so i added the name shelf)" + R)
     print()
-    for label, tpl in DORKBITS:
-        query = tpl.replace("{u}", quoted)
+    for label, tpl in shelves:
+        query = tpl.replace("{u}", quoted).replace("{a}", quoted).replace("{n}", quoted)
         link = "https://www.google.com/search?q=" + qurl(query)
         print("  " + C + label.ljust(12) + R + " " + B + link + R)
     print()
@@ -2087,6 +2113,832 @@ def wipe():
     except:
         pass
 
+LEETMAP = {"a": "4", "e": "3", "i": "1", "o": "0", "s": "5", "t": "7"}
+
+BREACHDOORS = [
+    ("have i been pwned", "https://haveibeenpwned.com/account/{a}"),
+    ("dehashed", "https://dehashed.com/search?query=%22{a}%22"),
+    ("intelx", "https://intelx.io/?s={a}"),
+    ("epieos", "https://epieos.com/?q={a}"),
+    ("google", "https://www.google.com/search?q=%22{a}%22"),
+    ("pastebin", "https://www.google.com/search?q=%22{a}%22+site%3Apastebin.com"),
+]
+
+MAILDORKS = [
+    ("pastebin", '{a} site:pastebin.com'),
+    ("leaks",    '{a} (filetype:txt OR filetype:csv OR filetype:sql)'),
+    ("forums",   '{a} (inurl:forum OR inurl:thread)'),
+    ("social",   '{a} (site:twitter.com OR site:facebook.com OR site:reddit.com)'),
+    ("docs",     '{a} (filetype:pdf OR filetype:doc)'),
+    ("everywhere", '{a} -site:pinterest.com'),
+]
+
+NAMEDORKS = [
+    ("people",    '{n} (site:linkedin.com OR site:facebook.com)'),
+    ("docs",      '{n} (filetype:pdf OR filetype:doc OR filetype:xls)'),
+    ("pastebin",  '{n} site:pastebin.com'),
+    ("news",      '{n} (inurl:news OR inurl:blog OR inurl:article)'),
+    ("archived",  '{n} (site:archive.org OR site:web.archive.org)'),
+]
+
+PHONEDORKS = [
+    ("exact",     '{p}'),
+    ("grouped",   '"{p}" OR "{p1}"'),
+    ("whatsapp",  'whatsapp {p}'),
+    ("listing",   '{p} (directory OR contact OR listing)'),
+]
+
+HISTORY = []
+HUNTS_DONE = 0
+REPORTS_MADE = 0
+CASES_TOUCHED = 0
+
+
+def smart_kind(text):
+    t = text.strip()
+    d = digitsonly(t)
+    leftovers = t
+    for junk in ("+", "-", " ", "(", ")", ".", "/"):
+        leftovers = leftovers.replace(junk, "")
+    if "@" in t and "." in t.split("@")[-1]:
+        return ("email", "there's an @ with a domain on the right side")
+    if leftovers == d and len(d) >= 7:
+        return ("phone", "strip the punctuation and it's all digits, seven or more")
+    if " " in t:
+        return ("name", "it has spaces, so it reads like a real name")
+    return ("user", "one word, no @, no digit pile - reads like a handle")
+
+
+def cmd_hunt(rest):
+    global HUNTS_DONE
+    rest = rest.strip()
+    if rest == "":
+        print(" usage: hunt <anything>")
+        print(" like: " + C + "hunt b0bthegoldfish" + R)
+        print("       " + C + "hunt burn@temp-mail.io" + R)
+        print("       " + C + "hunt +254712345678" + R)
+        print("       " + C + "hunt john smith" + R)
+        print(" " + D + "i sniff what it is and run the right tool. chain two with " + C + "then" + R + ":")
+        print(" like: " + C + "hunt b0bthegoldfish then burn@temp-mail.io" + R)
+        print()
+        return
+    bits = rest.split(" then ")
+    n = 0
+    for bit in bits:
+        bit = bit.strip()
+        if bit == "":
+            continue
+        if n > 0:
+            print()
+        kind, why = smart_kind(bit)
+        print(" " + tag("info") + " i read that as " + HC + kind + R + D + " - " + why + R)
+        if kind == "email":
+            cmd_email(bit)
+        elif kind == "phone":
+            cmd_phone(bit)
+        elif kind == "name":
+            cmd_deep(bit)
+        else:
+            cmd_search(bit)
+        n = n + 1
+    HUNTS_DONE = HUNTS_DONE + 1
+    print()
+    print(" " + D + "hunt done. next moves: " + C + "save" + R + " " + D + "keeps it, " + C + "case open <name>" + R + " " + D + "starts a file on them, " + C + "ai" + R + " " + D + "hands everything to the smart half" + R)
+    print()
+
+
+def cmd_wizard(rest):
+    print()
+    print(" " + HC + "the wizard" + R + D + " - i ask, you answer, i do the work" + R)
+    print()
+    try:
+        a = input(" " + D + "what do you have on them? paste it, or just describe it: " + R).strip()
+    except EOFError:
+        print()
+        return
+    except KeyboardInterrupt:
+        print()
+        return
+    if a == "":
+        print(" " + Y + "nothing given, wizard out" + R)
+        print()
+        return
+    kind, why = smart_kind(a)
+    print(" " + tag("info") + " that reads like " + HC + kind + R + D + " (" + why + ")" + R)
+    if kind == "email":
+        cmd_email(a)
+    elif kind == "phone":
+        cmd_phone(a)
+    elif kind == "name":
+        squash = a.replace(" ", "").lower()
+        print(" " + D + "names sweep best as one squashed handle: " + C + squash + R)
+        cmd_search(squash)
+        print()
+        try:
+            b = input(" " + D + "also run the guided deep dig on the name itself? enter = yes, n = no: " + R).strip().lower()
+        except EOFError:
+            b = "n"
+        except KeyboardInterrupt:
+            print()
+            b = "n"
+        if not b.startswith("n"):
+            cmd_deep(a)
+    else:
+        cmd_search(a.lstrip("@"))
+        print()
+        try:
+            b = input(" " + D + "also fire the dork pile at it? enter = yes, n = no: " + R).strip().lower()
+        except EOFError:
+            b = "n"
+        except KeyboardInterrupt:
+            print()
+            b = "n"
+        if not b.startswith("n"):
+            cmd_dork(a.lstrip("@"))
+    print()
+    try:
+        s = input(" " + D + "save the last result to a json? enter = yes, n = no: " + R).strip().lower()
+    except EOFError:
+        s = "n"
+    except KeyboardInterrupt:
+        print()
+        s = "n"
+    if not s.startswith("n"):
+        save_results("")
+    print(" " + D + "that's the first pass done. " + C + "case open <name>" + R + D + " starts a file on them, " + C + "ai" + R + D + " opens the smart half" + R)
+    print()
+
+
+def case_path(name):
+    safe = ""
+    for ch in name.lower():
+        if ch.isalnum():
+            safe = safe + ch
+        else:
+            safe = safe + "_"
+    safe = safe.strip("_")
+    if safe == "":
+        return ""
+    return "case_" + safe + ".json"
+
+
+def case_read_path(p):
+    try:
+        f = open(p, "r", encoding="utf-8")
+        d = json.load(f)
+        f.close()
+        if type(d) == dict:
+            return d
+    except:
+        pass
+    return None
+
+
+def case_load(name):
+    p = case_path(name)
+    if p == "":
+        return None, ""
+    return case_read_path(p), p
+
+
+def case_save(name, d):
+    p = case_path(name)
+    if p == "":
+        return False
+    try:
+        f = open(p, "w", encoding="utf-8")
+        json.dump(d, f, indent=2, ensure_ascii=False)
+        f.close()
+        return True
+    except:
+        return False
+
+
+def case_finds(name):
+    rows = []
+    n = name.lower()
+    for e in VAULT["sweeps"]:
+        if str(e.get("user", "")).lower() == n:
+            rows.append("sweep: " + str(len(e.get("found", []))) + " hits at " + str(e.get("when", "")))
+    for e in VAULT["emails"]:
+        if n in str(e.get("addr", "")).lower():
+            rows.append("email: " + str(e.get("addr", "")) + " (" + str(e.get("domkind", "")) + ")")
+    for e in VAULT["phones"]:
+        if n in str(e.get("number", "")).lower():
+            rows.append("phone: " + str(e.get("number", "")))
+    for e in VAULT["plans"]:
+        if n in str(e.get("name", "")).lower():
+            rows.append("deep: " + str(len(e.get("links", []))) + " links at " + str(e.get("when", "")))
+    return rows
+
+
+def cmd_case(rest):
+    global CASES_TOUCHED
+    bits = rest.split()
+    if len(bits) == 0:
+        print(" usage: case open <name> * case note <name> <text> * case show <name> * case list * case close <name>")
+        print(" " + D + "one json file per target: " + C + "case_bob.json" + R + D + ", notes pile up with timestamps, survives restarts" + R)
+        print()
+        return
+    action = bits[0].lower()
+    if action == "list":
+        found = []
+        try:
+            everything = os.listdir(".")
+        except:
+            everything = []
+        for fname in everything:
+            if fname.startswith("case_") and fname.endswith(".json") and os.path.isfile(fname):
+                found.append(fname)
+        if len(found) == 0:
+            print(" no case files yet. " + C + "case open <name>" + R + D + " starts one" + R)
+            print()
+            return
+        print()
+        print(" " + str(len(found)) + " case file(s) in this folder:")
+        for fname in found:
+            d = case_read_path(fname)
+            if d == None:
+                print("  " + Y + fname + R + D + " (broken json)" + R)
+                continue
+            notes = d.get("notes", [])
+            print("  " + C + fname + R + D + " - " + str(d.get("target", "?")) + ", " + str(len(notes)) + " note(s), " + str(d.get("status", "open")) + R)
+        print()
+        return
+    if action == "open":
+        name = " ".join(bits[1:])
+        if name == "":
+            print(" case open needs a name: " + C + "case open bob" + R)
+            return
+        d, p = case_load(name)
+        if p == "":
+            print(" that name makes no usable file name, try something plainer")
+            return
+        if d != None:
+            print(" " + tag("meh") + " " + C + p + R + D + " already exists - " + str(len(d.get("notes", []))) + " note(s) in it, " + C + "case show " + name + R + D + " to read it" + R)
+            print()
+            return
+        d = {"target": name, "opened": str(datetime.datetime.now())[:19], "status": "open", "notes": []}
+        if case_save(name, d):
+            CASES_TOUCHED = CASES_TOUCHED + 1
+            print(" " + tag("ok") + " case opened: " + C + p + R)
+            print(" " + D + "add thoughts with " + C + "case note " + name + " <text>" + R + D + ", read it with " + C + "case show " + name + R)
+        else:
+            print(" " + RD + "couldn't write the case file, folder read only?" + R)
+        print()
+        return
+    if action == "note":
+        if len(bits) < 3:
+            print(" usage: " + C + "case note <name> <the note text>" + R)
+            return
+        name = bits[1]
+        note = " ".join(bits[2:])
+        d, p = case_load(name)
+        if p == "":
+            print(" that name makes no usable file name")
+            return
+        if d == None:
+            d = {"target": name, "opened": str(datetime.datetime.now())[:19], "status": "open", "notes": []}
+            print(" " + D + "no case existed for " + name + ", started one on the spot" + R)
+        d.setdefault("notes", []).append({"when": str(datetime.datetime.now())[:16], "note": note})
+        if case_save(name, d):
+            CASES_TOUCHED = CASES_TOUCHED + 1
+            print(" " + tag("ok") + " noted in " + C + p + R)
+        else:
+            print(" " + RD + "couldn't write the note" + R)
+        print()
+        return
+    if action == "show":
+        name = " ".join(bits[1:])
+        d, p = case_load(name)
+        if p == "" or d == None:
+            print(" no case file for " + name + " yet. " + C + "case open " + name + R + D + " starts one" + R)
+            print()
+            return
+        sect("case: " + str(d.get("target", name)))
+        kv("opened", d.get("opened", "?"), 10)
+        kv("status", d.get("status", "open"), 10)
+        kv("notes", str(len(d.get("notes", []))), 10)
+        print()
+        for nt in d.get("notes", []):
+            print("  " + D + nt.get("when", "") + R + "  " + W + str(nt.get("note", ""))[:70] + R)
+        finds = case_finds(str(d.get("target", name)))
+        if len(finds) > 0:
+            print()
+            print("  " + HC + "the vault connects these dots:" + R)
+            for r2 in finds:
+                print("    " + D + "*" + R + " " + r2)
+        print()
+        return
+    if action == "close":
+        name = " ".join(bits[1:])
+        d, p = case_load(name)
+        if p == "" or d == None:
+            print(" no case file for " + name)
+            return
+        d["status"] = "closed"
+        d["closed"] = str(datetime.datetime.now())[:19]
+        if case_save(name, d):
+            print(" " + tag("ok") + " case " + name + D + " marked closed. the file stays, history doesn't get deleted" + R)
+        print()
+        return
+    print(" case what? open, note, show, list or close")
+
+
+def cmd_report(rest):
+    global REPORTS_MADE
+    name = rest.strip()
+    if name == "":
+        print(" usage: report <target>")
+        print(" like: " + C + "report bob" + R + D + " - writes report_bob.txt with everything known so far" + R)
+        print()
+        return
+    sect("building the report for " + name)
+    n = name.lower()
+    lines = []
+    lines.append("OSINT REPORT - " + name)
+    lines.append("written by osint lab on " + str(datetime.datetime.now())[:19])
+    lines.append("")
+    lines.append("[what this is]")
+    lines.append("everything this tool collected about " + name + ", plain text, no colors, no keys involved.")
+    lines.append("a 200 status is a guess, not proof. treat every line as a hint, not a verdict.")
+    lines.append("")
+    sws = []
+    for e in VAULT["sweeps"]:
+        if n in str(e.get("user", "")).lower():
+            sws.append(e)
+    lines.append("[site sweeps] (" + str(len(sws)) + ")")
+    for e in sws:
+        lines.append("  sweep of " + str(e.get("user")) + " at " + str(e.get("when")) + " - " + str(len(e.get("found", []))) + " hits of " + str(e.get("total", 0)))
+        for fnd in e.get("found", []):
+            if len(fnd) > 1:
+                lines.append("    - " + str(fnd[0]) + ": " + str(fnd[1]))
+    if len(sws) == 0:
+        lines.append("  none on record")
+    lines.append("")
+    ems = []
+    for e in VAULT["emails"]:
+        if n in str(e.get("addr", "")).lower():
+            ems.append(e)
+    lines.append("[emails] (" + str(len(ems)) + ")")
+    for e in ems:
+        lines.append("  " + str(e.get("addr")) + " - " + str(e.get("domkind", "?")) + " - checked at " + str(e.get("when", "")))
+    if len(ems) == 0:
+        lines.append("  none on record")
+    lines.append("")
+    phs = []
+    for e in VAULT["phones"]:
+        if n in str(e.get("number", "")).lower():
+            phs.append(e)
+    lines.append("[phones] (" + str(len(phs)) + ")")
+    for e in phs:
+        lines.append("  " + str(e.get("number")) + " - " + str(e.get("country", "?")) + " - " + str(e.get("digits", "?")) + " digits")
+    if len(phs) == 0:
+        lines.append("  none on record")
+    lines.append("")
+    ips = []
+    for e in VAULT["ips"]:
+        if n in str(e.get("q", "")).lower():
+            ips.append(e)
+    lines.append("[ips] (" + str(len(ips)) + ")")
+    for e in ips:
+        lines.append("  " + str(e.get("q")) + " - " + (str(e.get("where")) if e.get("where") else "no location"))
+    if len(ips) == 0:
+        lines.append("  none on record")
+    lines.append("")
+    dps = []
+    for e in VAULT["plans"]:
+        if n in str(e.get("name", "")).lower():
+            dps.append(e)
+    lines.append("[deep digs] (" + str(len(dps)) + ")")
+    for e in dps:
+        lines.append("  dig on " + str(e.get("name")) + " at " + str(e.get("when")) + " - " + str(len(e.get("links", []))) + " links, steps: " + ", ".join(e.get("steps", [])))
+        for nt in e.get("notes", [])[:5]:
+            lines.append("    note: " + str(nt))
+        for lk in e.get("links", [])[:8]:
+            if len(lk) > 1:
+                lines.append("    - " + str(lk[0])[:70] + " | " + str(lk[1])[:70])
+    if len(dps) == 0:
+        lines.append("  none on record")
+    lines.append("")
+    webs = []
+    for e in VAULT["web"]:
+        if n in str(e.get("q", "")).lower():
+            webs.append(e)
+    lines.append("[web searches] (" + str(len(webs)) + ")")
+    for e in webs:
+        lines.append("  \"" + str(e.get("q")) + "\" at " + str(e.get("when", "")) + " - " + str(len(e.get("got", []))) + " results")
+        for g in e.get("got", [])[:5]:
+            if len(g) > 1:
+                lines.append("    - " + str(g[0])[:70] + " | " + str(g[1])[:70])
+    if len(webs) == 0:
+        lines.append("  none on record")
+    lines.append("")
+    d, p = case_load(name)
+    if d != None:
+        lines.append("[case notes] (from " + p + ")")
+        for nt in d.get("notes", []):
+            lines.append("  " + str(nt.get("when", "")) + " - " + str(nt.get("note", "")))
+        lines.append("")
+    lines.append("[next moves]")
+    if len(sws) > 0 and len(sws[0].get("found", [])) > 0:
+        f0 = sws[0].get("found", [])[0]
+        lines.append("  - re-check the top hit (" + str(f0[0]) + ") with: watch " + str(fnd_url(f0)))
+    if len(ems) > 0:
+        lines.append("  - breach doors: pwned " + str(ems[0].get("addr")))
+    if len(sws) > 0:
+        lines.append("  - dork pile: dork " + str(sws[0].get("user")))
+    lines.append("  - hand it all to the ai: vault, then ai, pick all")
+    lines.append("")
+    safe = case_path(name).replace("case_", "report_").replace(".json", ".txt")
+    if safe == "report_.txt":
+        safe = "report_" + tstamp().replace(":", "") + ".txt"
+    try:
+        f = open(safe, "w", encoding="utf-8")
+        for ln in lines:
+            f.write(ln + "\n")
+        f.close()
+        REPORTS_MADE = REPORTS_MADE + 1
+        rows = [("sections", str(7))]
+        rows.append(("lines", str(len(lines))))
+        rows.append(("file", G + safe + R))
+        card("report written", rows)
+        print(" " + D + "plain text, opens anywhere, safe to hand over" + R)
+        print()
+    except:
+        print(" " + RD + "couldn't write the report file. folder read only?" + R)
+        print()
+
+
+def fnd_url(f):
+    if len(f) > 1:
+        return str(f[1])
+    return ""
+
+
+def cmd_pwned(rest):
+    a = rest.strip().lower()
+    if a == "":
+        print(" usage: pwned <email>")
+        print(" like: " + C + "pwned some.old.name@gmail.com" + R)
+        print(" " + D + "no keys, no logins - doors you open in a browser, plus everything this vault already saw" + R)
+        print()
+        return
+    if a.count("@") != 1:
+        print(" that's not exactly one email address")
+        print()
+        return
+    sect("breach doors for " + a)
+    print(" " + D + "all free, all in your browser, none of it touches this machine:" + R)
+    for label, tpl in BREACHDOORS:
+        print("  " + C + label.ljust(20) + R + " " + B + tpl.replace("{a}", qurl(a).replace("+", "%20")) + R)
+    print()
+    hits = 0
+    for k in VAULT:
+        for e in VAULT[k]:
+            if a in json.dumps(e):
+                hits = hits + 1
+    if hits > 0:
+        print(" " + tag("ok") + " this address shows up in " + str(hits) + " vault thing(s) already - " + C + "vault show" + R + D + " to see which" + R)
+    else:
+        print(" " + D + "the vault hasn't seen this address anywhere yet. run an " + C + "email" + R + D + " check and it will" + R)
+    print(" " + D + "and the dork pile for it:" + R)
+    for label, tpl in MAILDORKS[:4]:
+        print("  " + C + label.ljust(12) + R + " " + B + "https://www.google.com/search?q=" + qurl(tpl.replace("{a}", '"' + a + '"')) + R)
+    print()
+
+
+def cmd_watch(rest):
+    if requests == None:
+        print(" no requests lib, nothing to watch with. pip install requests")
+        print()
+        return
+    u = rest.strip()
+    if u == "":
+        print(" usage: watch <url>")
+        print(" like: " + C + "watch https://github.com/b0bthegoldfish" + R)
+        print(" " + D + "checks it now and remembers it - run the same thing later and i'll tell you what changed" + R)
+        print()
+        return
+    if "://" not in u:
+        u = "https://" + u
+    print(" " + D + "checking it now..." + R)
+    r = geturl(u, 10)
+    code = r.status_code if r != None else 0
+    ttl = ""
+    if r != None and code == 200:
+        ttl = page_title(r.text)
+    rows = [("url", u)]
+    if code == 200:
+        rows.append(("now", G + "alive" + R + D + " (200)" + R))
+        if ttl != "":
+            rows.append(("title", ttl[:48]))
+    elif code == 404:
+        rows.append(("now", RD + "gone" + R + D + " (404)" + R))
+    elif code == 0:
+        rows.append(("now", RD + "unreachable" + R))
+    else:
+        rows.append(("now", Y + "status " + str(code) + R))
+    memory = ""
+    for e in VAULT["web"]:
+        for g in e.get("got", []):
+            if len(g) > 1 and str(g[1]) == u:
+                memory = str(e.get("when", ""))
+    for e in VAULT["archive"]:
+        if str(e.get("url", "")) == u and memory == "":
+            memory = "kept in the archive at " + str(e.get("when", ""))
+    if memory != "":
+        rows.append(("memory", D + "i saw this before (" + memory + ")" + R))
+    card("watch", rows)
+    if code == 404 and memory != "":
+        print(" " + tag("warn") + " it was there, now it's gone. the archive is your friend: " + C + "wayback " + u + R)
+    elif code == 200 and memory != "":
+        print(" " + tag("ok") + " still up since i last saw it. boring is good sometimes")
+    elif code == 404:
+        print(" " + D + "gone now - but check " + C + "wayback " + u + R + D + " before you mourn it" + R)
+    print()
+    vault_add("web", {"q": "watch: " + u, "got": [[ttl if ttl != "" else "watched url", u, "status " + str(code)]], "when": str(datetime.date.today()) + " " + tstamp()})
+
+
+def cmd_ids(rest):
+    u = rest.strip().lstrip("@")
+    if u == "":
+        print(" usage: ids <username>")
+        print(" like: " + C + "ids b0bthegoldfish" + R + D + " - forges handle variants for when the exact one finds nothing" + R)
+        print()
+        return
+    if " " in u or "@" in u:
+        print(" " + D + "that's a name or a mail - this one wants a single handle, no spaces" + R)
+        print()
+        return
+    sect("handle variants for " + u)
+    base = u.lower()
+    plain = base.replace("_", "").replace("-", "").replace(".", "")
+    forms = [base, plain, base.replace("_", "."), base.replace("_", "-"), base.replace("_", "")]
+    leet = ""
+    for chx in base:
+        leet = leet + LEETMAP.get(chx, chx)
+    forms.append(leet)
+    forms.append("the" + plain)
+    forms.append(plain + "1")
+    forms.append(plain + "x")
+    forms.append(plain + "official")
+    forms.append(plain + "hq")
+    for yr in ("1999", "2001", "2004", "24"):
+        forms.append(plain + yr)
+    uniq = []
+    for f2 in forms:
+        if f2 not in uniq:
+            uniq.append(f2)
+    line = "   "
+    i = 0
+    for f2 in uniq:
+        line = line + C + f2 + R + "  "
+        i = i + 1
+        if i == 5:
+            print(line)
+            line = "   "
+            i = 0
+    if line.strip() != "":
+        print(line)
+    print()
+    print(" " + D + str(len(uniq)) + " variants. sweep one fast: " + C + "search " + uniq[0] + " fast" + R)
+    print(" " + D + "or sweep the original on a few sites first: " + C + "search " + u + " only github,steam,instagram" + R)
+    print()
+
+
+def cmd_doctor(rest):
+    sect("doctor - the health check")
+    okc = 0
+    warnc = 0
+    if requests != None:
+        print(" " + tag("ok") + " requests lib loaded - sweeps, web, ip, wayback all ready")
+        okc = okc + 1
+    else:
+        print(" " + tag("warn") + " requests missing - sweeps, web, ip, wayback are all off. pip install requests")
+        warnc = warnc + 1
+    print(" " + tag("ok") + " site list holds " + str(len(SITES)) + " sites, code table holds " + str(len(CCODES)) + " countries")
+    okc = okc + 1
+    try:
+        f = open(VAULT_FILE, "r", encoding="utf-8")
+        json.load(f)
+        f.close()
+        print(" " + tag("ok") + " " + VAULT_FILE + " exists and reads clean")
+        okc = okc + 1
+    except FileNotFoundError:
+        print(" " + tag("hmm") + " no vault file yet - collect something and run " + C + "vault" + R + D + " to make one" + R)
+    except ValueError:
+        print(" " + tag("warn") + " " + VAULT_FILE + " is broken json - fix it or move it out of the folder")
+        warnc = warnc + 1
+    try:
+        everything = os.listdir(".")
+    except:
+        everything = []
+    good = 0
+    badf = 0
+    for fname in everything:
+        if fname.endswith(".json") and os.path.isfile(fname):
+            d = case_read_path(fname)
+            if d != None:
+                good = good + 1
+            else:
+                badf = badf + 1
+    if badf == 0:
+        print(" " + tag("ok") + " all " + str(good) + " json file(s) here read clean - ai mode will swallow them happily")
+        okc = okc + 1
+    else:
+        print(" " + tag("warn") + " " + str(badf) + " broken json file(s), " + str(good) + " fine - ai mode skips the broken ones")
+        warnc = warnc + 1
+    try:
+        t2 = "osint_write_test.tmp"
+        f = open(t2, "w")
+        f.write("x")
+        f.close()
+        os.remove(t2)
+        print(" " + tag("ok") + " this folder is writable - saving, vaulting and reports will work")
+        okc = okc + 1
+    except:
+        print(" " + tag("warn") + " can't write in this folder - save, vault and report will fail")
+        warnc = warnc + 1
+    print()
+    if warnc == 0:
+        print(" " + tag("ok") + " " + str(okc) + " check(s) passed, nothing to fix. go hunt something")
+    else:
+        print(" " + tag("warn") + " " + str(okc) + " fine, " + str(warnc) + " to look at. the tool still runs, some doors are just closed")
+    print()
+
+
+def cmd_history(rest):
+    sect("this session, newest last")
+    if len(HISTORY) == 0:
+        print("  nothing ran yet - everything you type lands here from now on")
+        print()
+        return
+    start = 0
+    if len(HISTORY) > 20:
+        start = len(HISTORY) - 20
+        print("  " + D + "(showing the last 20 of " + str(len(HISTORY)) + ")" + R)
+    i = start
+    while i < len(HISTORY):
+        print("  " + D + HISTORY[i][0] + R + "  " + W + HISTORY[i][1][:60] + R)
+        i = i + 1
+    print()
+    print(" " + D + "the vault keeps findings, this keeps questions. both matter later" + R)
+    print()
+
+
+def cmd_brief(rest):
+    sect("the brief - one screen of everything")
+    vaultn = 0
+    for k in VAULT:
+        vaultn = vaultn + len(VAULT[k])
+    if vaultn == 0 and len(LAST) == 0:
+        print("  nothing collected yet and nothing in memory. start with " + C + "hunt <anything>" + R)
+        print()
+        return
+    print("  " + HC + "the vault" + R)
+    for k in VAULT:
+        if len(VAULT[k]) > 0:
+            print("    " + D + k.ljust(9) + R + bar(len(VAULT[k]), max(vaultn, 1), 16) + D + " entries" + R)
+    if vaultn == 0:
+        print("    " + D + "empty - " + C + "vault" + R + D + " writes it after your next find" + R)
+    print()
+    print("  " + HC + "in memory right now" + R)
+    if len(LAST) == 0:
+        print("    " + D + "nothing yet" + R)
+    for k in ("sweep", "phone", "email", "ip", "deep", "web"):
+        if k in LAST:
+            e = LAST[k]
+            if k == "sweep":
+                print("    " + D + "sweep " + R + B + str(e.get("user")) + R + D + " * " + str(len(e.get("found", []))) + " hits" + R)
+            if k == "phone":
+                print("    " + D + "phone " + R + B + str(e.get("number")) + R + D + " * " + str(e.get("country")) + R)
+            if k == "email":
+                print("    " + D + "email " + R + B + str(e.get("addr")) + R + D + " * " + str(e.get("domkind")) + R)
+            if k == "ip":
+                print("    " + D + "ip    " + R + B + str(e.get("q")) + R + D + " * " + str(e.get("where") or "no luck") + R)
+            if k == "deep":
+                print("    " + D + "deep  " + R + B + str(e.get("name")) + R + D + " * " + str(len(e.get("links", []))) + " links" + R)
+            if k == "web":
+                print("    " + D + "web   " + R + B + "\"" + str(e.get("q"))[:40] + "\"" + R + D + " * " + str(len(e.get("got", []))) + " results" + R)
+    print()
+    print("  " + D + "the one-screen story. the full written one: " + C + "report <target>" + R + D + ", the smart half: " + C + "ai" + R)
+    print()
+
+
+def cmd_next(rest):
+    sect("what i'd do next")
+    if len(LAST) == 0:
+        vaultn = 0
+        for k in VAULT:
+            vaultn = vaultn + len(VAULT[k])
+        if vaultn == 0:
+            print("  nothing has happened yet, so the move is simple:")
+            print("    " + C + "hunt <anything you have on them>" + R + D + "  - one command, i pick the tool" + R)
+            print("    " + C + "wizard" + R + D + "  - if you'd rather be asked questions" + R)
+            print()
+            return
+        print("  the vault holds " + str(vaultn) + " thing(s) but this session hasn't run anything yet:")
+        print("    " + C + "ai" + R + D + "  pick all - the smart half reads the whole vault" + R)
+        print("    " + C + "brief" + R + D + "  one screen of what's in there" + R)
+        print()
+        return
+    for k in ("sweep", "email", "phone", "ip", "deep", "web"):
+        if k not in LAST:
+            continue
+        e = LAST[k]
+        if k == "sweep":
+            u = str(e.get("user", ""))
+            print("  fresh sweep of " + B + u + R + D + " with " + str(len(e.get("found", []))) + " hits. the moves:" + R)
+            if len(e.get("found", [])) > 0:
+                print("    " + C + "watch " + fnd_url(e.get("found", [])[0]) + R + D + "  - keep an eye on the top hit" + R)
+            print("    " + C + "dork " + u + R + D + "  - the pastebin and docs litter" + R)
+            print("    " + C + "case open " + u + R + D + "  - start a file before you forget details" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  - hand it to the smart half" + R)
+            break
+        if k == "email":
+            print("  fresh email check on " + B + str(e.get("addr")) + R + D + ". the moves:" + R)
+            print("    " + C + "pwned " + str(e.get("addr")) + R + D + "  - breach doors for it" + R)
+            print("    " + C + "dork " + str(e.get("addr")) + R + D + "  - where else it turned up" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  - let the ai read it" + R)
+            break
+        if k == "phone":
+            print("  fresh phone check on " + B + str(e.get("number")) + R + D + ". the moves:" + R)
+            print("    " + C + "web \"" + str(e.get("number")) + "\"" + R + D + "  - numbers get written down all over" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  - the smart half connects it to the rest" + R)
+            break
+        if k == "deep":
+            print("  fresh deep dig on " + B + str(e.get("name")) + R + D + ". the moves:" + R)
+            print("    " + C + "ids " + str(e.get("name")).replace(" ", "").lower() + R + D + "  - handle variants to sweep" + R)
+            print("    " + C + "case note " + str(e.get("name")) + " <what you learned>" + R + D + "  - write it down now, not later" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "vault" + R + D + "  then " + C + "ai" + R)
+            break
+        if k in ("ip", "web"):
+            print("  last thing was a " + k + " check. the moves:" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "vault" + R + D + "  then " + C + "ai" + R + D + "  - pile it up, hand it over" + R)
+            break
+    print()
+
+
+def cmd_dorksets(rest):
+    sect("the dork shelves")
+    print("  " + HC + "usernames (dork uses these)" + R)
+    for label, tpl in DORKBITS:
+        print("    " + C + label.ljust(12) + R + D + tpl.replace("{u}", "<name>") + R)
+    print()
+    print("  " + HC + "emails (pwned uses these)" + R)
+    for label, tpl in MAILDORKS:
+        print("    " + C + label.ljust(12) + R + D + tpl.replace("{a}", "<mail>") + R)
+    print()
+    print("  " + HC + "names" + R)
+    for label, tpl in NAMEDORKS:
+        print("    " + C + label.ljust(12) + R + D + tpl.replace("{n}", "\"<full name>\"") + R)
+    print()
+    print("  " + HC + "phones" + R)
+    for label, tpl in PHONEDORKS:
+        print("    " + C + label.ljust(12) + R + D + tpl.replace("{p1}", "<grouped>").replace("{p}", "<number>") + R)
+    print()
+    print(" " + D + "each shelf feeds its own command. " + C + "dork <q> run" + R + D + " actually fetches" + R)
+    print()
+
+
+WHOISDOORS = [
+    ("whois record", "https://who.is/whois/{d}"),
+    ("icann lookup", "https://lookup.icann.org/en/lookup?name={d}"),
+    ("subdomains", "https://crt.sh/?q=%.{d}"),
+    ("dns walk", "https://dnsdumpster.com/"),
+    ("tech stack", "https://www.wappalyzer.com/lookup/{d}"),
+    ("in the archive", "https://web.archive.org/web/*/{d}"),
+    ("who else hosts there", "https://viewdns.info/reverseip/?host={d}&t=1"),
+]
+
+
+def cmd_whois(rest):
+    d = rest.strip().lower()
+    if d == "":
+        print(" usage: whois <domain>")
+        print(" like: " + C + "whois some-old-site.com" + R)
+        print(" " + D + "doors only, no keys. the registration record is where site owners slip" + R)
+        print()
+        return
+    if "://" in d:
+        d = d.split("://")[1]
+    d = d.split("/")[0]
+    if "." not in d:
+        print(" that has no dot in it, so it's no domain i can look up")
+        print()
+        return
+    sect("domain doors for " + d)
+    for label, tpl in WHOISDOORS:
+        print("  " + C + label.ljust(20) + R + " " + B + tpl.replace("{d}", d) + R)
+    print()
+    tld = d.rsplit(".", 1)[1]
+    print(" " + D + "tld ." + tld + R + D + " - registries hide owners behind privacy services, a real name in the record is a gift" + R)
+    print(" " + D + "if the site ever mattered: " + C + "wayback " + d + R + D + " pulls its history" + R)
+    print()
+    vault_add("web", {"q": "whois: " + d, "got": [["domain", d, "doors listed"]], "when": str(datetime.date.today()) + " " + tstamp()})
+
+
 def stats():
     up = time.time() - START
     try:
@@ -2105,6 +2957,10 @@ def stats():
     kv("phone checks", W + str(PHONE_CHECKS), 14)
     kv("email checks", W + str(EMAIL_CHECKS), 14)
     kv("deep runs", W + str(DEEP_RUNS), 14)
+    kv("hunts", W + str(HUNTS_DONE), 14)
+    kv("reports", W + str(REPORTS_MADE), 14)
+    kv("cases touched", W + str(CASES_TOUCHED), 14)
+    kv("session cmds", W + str(len(HISTORY)), 14)
     vaultn = 0
     for k in VAULT:
         vaultn = vaultn + len(VAULT[k])
@@ -2151,9 +3007,12 @@ def boot():
     logo()
     hr()
     welcome()
-    sect("start with these four")
-    kv("search", C + "<username>" + R + D + "  - find them across " + str(len(SITES)) + " sites" + R)
-    kv("phone", C + "<number>" + R + D + "  - country, mobile or not, lookup links" + R)
+    sect("start here")
+    kv("hunt", C + "<anything>" + R + D + "  - one command. i sniff what it is and run the right tool" + R)
+    kv("wizard", D + "  - i ask, you answer, i work. nothing to memorize" + R)
+    sect("or go direct")
+    kv("search", C + "<username>" + R + D + "  - across " + str(len(SITES)) + " sites" + R)
+    kv("phone", C + "<number>" + R + D + "  - country, mobile or not" + R)
     kv("email", C + "<address>" + R + D + "  - pulled apart, gravatar peek" + R)
     kv("web", C + "<words>" + R + D + "  - search the web for you" + R)
     print()
@@ -2179,6 +3038,7 @@ def run():
             continue
 
         CMDS_RUN = CMDS_RUN + 1
+        HISTORY.append((tstamp(), userin))
 
         parts = userin.split()
         cmd = parts[0].lower()
@@ -2192,8 +3052,44 @@ def run():
             elif cmd in ("help", "menu"):
                 helpcmd()
 
-            elif cmd in ("search", "find", "hunt", "sweep"):
+            elif cmd in ("search", "find", "sweep"):
                 cmd_search(rest)
+
+            elif cmd == "hunt":
+                cmd_hunt(rest)
+
+            elif cmd == "wizard":
+                cmd_wizard(rest)
+
+            elif cmd == "case":
+                cmd_case(rest)
+
+            elif cmd == "report":
+                cmd_report(rest)
+
+            elif cmd == "pwned":
+                cmd_pwned(rest)
+
+            elif cmd == "watch":
+                cmd_watch(rest)
+
+            elif cmd == "ids":
+                cmd_ids(rest)
+
+            elif cmd == "doctor":
+                cmd_doctor(rest)
+
+            elif cmd == "history":
+                cmd_history(rest)
+
+            elif cmd == "brief":
+                cmd_brief(rest)
+
+            elif cmd == "next":
+                cmd_next(rest)
+
+            elif cmd == "dorksets":
+                cmd_dorksets(rest)
 
             elif cmd in ("web", "g", "ddg"):
                 cmd_web(rest)
@@ -2215,6 +3111,9 @@ def run():
 
             elif cmd in ("wayback", "wb"):
                 cmd_way(rest)
+
+            elif cmd == "whois":
+                cmd_whois(rest)
 
             elif cmd == "sites": sites_list()
 
@@ -2239,7 +3138,17 @@ def run():
             elif cmd == "theme": theme_cmd(rest)
 
             else:
-                unknown(cmd)
+                if rest != "":
+                    kind, why = smart_kind(rest)
+                    print(" " + D + "that's not a command, but \"" + rest + "\" reads like a " + kind + " to me. try:" + R)
+                    print("   " + C + "hunt " + rest + R + D + "  - one command, i pick the tool" + R)
+                    print()
+                elif "@" in cmd or digitsonly(cmd) != "":
+                    print(" " + D + "no command called \"" + cmd + "\", but it reads like a target. try:" + R)
+                    print("   " + C + "hunt " + cmd + R + D + "  - one command, i pick the tool" + R)
+                    print()
+                else:
+                    unknown(cmd)
 
         except Exception as e:
             print(" " + RD + "something broke:" + R + " " + str(e))
