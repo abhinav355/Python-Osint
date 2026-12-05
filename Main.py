@@ -2166,7 +2166,7 @@ def smart_kind(text):
         return ("phone", "strip the punctuation and it's all digits, seven or more")
     if " " in t:
         return ("name", "it has spaces, so it reads like a real name")
-    return ("user", "one word, no @, no digit pile - reads like a handle")
+    return ("user", "one word, no @, no digit pile — reads like a handle")
 
 
 def cmd_hunt(rest):
@@ -2191,7 +2191,7 @@ def cmd_hunt(rest):
         if n > 0:
             print()
         kind, why = smart_kind(bit)
-        print(" " + tag("info") + " i read that as " + HC + kind + R + D + " - " + why + R)
+        print(" " + tag("info") + " i read that as " + HC + kind + R + D + " — " + why + R)
         if kind == "email":
             cmd_email(bit)
         elif kind == "phone":
@@ -2209,7 +2209,7 @@ def cmd_hunt(rest):
 
 def cmd_wizard(rest):
     print()
-    print(" " + HC + "the wizard" + R + D + " - i ask, you answer, i do the work" + R)
+    print(" " + HC + "the wizard" + R + D + " — i ask, you answer, i do the work" + R)
     print()
     try:
         a = input(" " + D + "what do you have on them? paste it, or just describe it: " + R).strip()
@@ -2362,7 +2362,7 @@ def cmd_case(rest):
                 print("  " + Y + fname + R + D + " (broken json)" + R)
                 continue
             notes = d.get("notes", [])
-            print("  " + C + fname + R + D + " - " + str(d.get("target", "?")) + ", " + str(len(notes)) + " note(s), " + str(d.get("status", "open")) + R)
+            print("  " + C + fname + R + D + " — " + str(d.get("target", "?")) + ", " + str(len(notes)) + " note(s), " + str(d.get("status", "open")) + R)
         print()
         return
     if action == "open":
@@ -2375,7 +2375,7 @@ def cmd_case(rest):
             print(" that name makes no usable file name, try something plainer")
             return
         if d != None:
-            print(" " + tag("meh") + " " + C + p + R + D + " already exists - " + str(len(d.get("notes", []))) + " note(s) in it, " + C + "case show " + name + R + D + " to read it" + R)
+            print(" " + tag("meh") + " " + C + p + R + D + " already exists — " + str(len(d.get("notes", []))) + " note(s) in it, " + C + "case show " + name + R + D + " to read it" + R)
             print()
             return
         d = {"target": name, "opened": str(datetime.datetime.now())[:19], "status": "open", "notes": []}
@@ -2450,13 +2450,13 @@ def cmd_report(rest):
     name = rest.strip()
     if name == "":
         print(" usage: report <target>")
-        print(" like: " + C + "report bob" + R + D + " - writes report_bob.txt with everything known so far" + R)
+        print(" like: " + C + "report bob" + R + D + " — writes report_bob.txt with everything known so far" + R)
         print()
         return
     sect("building the report for " + name)
     n = name.lower()
     lines = []
-    lines.append("OSINT REPORT - " + name)
+    lines.append("OSINT REPORT — " + name)
     lines.append("written by osint lab on " + str(datetime.datetime.now())[:19])
     lines.append("")
     lines.append("[what this is]")
@@ -2469,7 +2469,7 @@ def cmd_report(rest):
             sws.append(e)
     lines.append("[site sweeps] (" + str(len(sws)) + ")")
     for e in sws:
-        lines.append("  sweep of " + str(e.get("user")) + " at " + str(e.get("when")) + " - " + str(len(e.get("found", []))) + " hits of " + str(e.get("total", 0)))
+        lines.append("  sweep of " + str(e.get("user")) + " at " + str(e.get("when")) + " — " + str(len(e.get("found", []))) + " hits of " + str(e.get("total", 0)))
         for fnd in e.get("found", []):
             if len(fnd) > 1:
                 lines.append("    - " + str(fnd[0]) + ": " + str(fnd[1]))
@@ -2482,7 +2482,7 @@ def cmd_report(rest):
             ems.append(e)
     lines.append("[emails] (" + str(len(ems)) + ")")
     for e in ems:
-        lines.append("  " + str(e.get("addr")) + " - " + str(e.get("domkind", "?")) + " - checked at " + str(e.get("when", "")))
+        lines.append("  " + str(e.get("addr")) + " — " + str(e.get("domkind", "?")) + " — checked at " + str(e.get("when", "")))
     if len(ems) == 0:
         lines.append("  none on record")
     lines.append("")
@@ -2492,7 +2492,7 @@ def cmd_report(rest):
             phs.append(e)
     lines.append("[phones] (" + str(len(phs)) + ")")
     for e in phs:
-        lines.append("  " + str(e.get("number")) + " - " + str(e.get("country", "?")) + " - " + str(e.get("digits", "?")) + " digits")
+        lines.append("  " + str(e.get("number")) + " — " + str(e.get("country", "?")) + " — " + str(e.get("digits", "?")) + " digits")
     if len(phs) == 0:
         lines.append("  none on record")
     lines.append("")
@@ -2502,7 +2502,7 @@ def cmd_report(rest):
             ips.append(e)
     lines.append("[ips] (" + str(len(ips)) + ")")
     for e in ips:
-        lines.append("  " + str(e.get("q")) + " - " + (str(e.get("where")) if e.get("where") else "no location"))
+        lines.append("  " + str(e.get("q")) + " — " + (str(e.get("where")) if e.get("where") else "no location"))
     if len(ips) == 0:
         lines.append("  none on record")
     lines.append("")
@@ -2512,7 +2512,7 @@ def cmd_report(rest):
             dps.append(e)
     lines.append("[deep digs] (" + str(len(dps)) + ")")
     for e in dps:
-        lines.append("  dig on " + str(e.get("name")) + " at " + str(e.get("when")) + " - " + str(len(e.get("links", []))) + " links, steps: " + ", ".join(e.get("steps", [])))
+        lines.append("  dig on " + str(e.get("name")) + " at " + str(e.get("when")) + " — " + str(len(e.get("links", []))) + " links, steps: " + ", ".join(e.get("steps", [])))
         for nt in e.get("notes", [])[:5]:
             lines.append("    note: " + str(nt))
         for lk in e.get("links", [])[:8]:
@@ -2527,7 +2527,7 @@ def cmd_report(rest):
             webs.append(e)
     lines.append("[web searches] (" + str(len(webs)) + ")")
     for e in webs:
-        lines.append("  \"" + str(e.get("q")) + "\" at " + str(e.get("when", "")) + " - " + str(len(e.get("got", []))) + " results")
+        lines.append("  \"" + str(e.get("q")) + "\" at " + str(e.get("when", "")) + " — " + str(len(e.get("got", []))) + " results")
         for g in e.get("got", [])[:5]:
             if len(g) > 1:
                 lines.append("    - " + str(g[0])[:70] + " | " + str(g[1])[:70])
@@ -2538,7 +2538,7 @@ def cmd_report(rest):
     if d != None:
         lines.append("[case notes] (from " + p + ")")
         for nt in d.get("notes", []):
-            lines.append("  " + str(nt.get("when", "")) + " - " + str(nt.get("note", "")))
+            lines.append("  " + str(nt.get("when", "")) + " — " + str(nt.get("note", "")))
         lines.append("")
     lines.append("[next moves]")
     if len(sws) > 0 and len(sws[0].get("found", [])) > 0:
@@ -2581,7 +2581,7 @@ def cmd_pwned(rest):
     if a == "":
         print(" usage: pwned <email>")
         print(" like: " + C + "pwned some.old.name@gmail.com" + R)
-        print(" " + D + "no keys, no logins - doors you open in a browser, plus everything this vault already saw" + R)
+        print(" " + D + "no keys, no logins — doors you open in a browser, plus everything this vault already saw" + R)
         print()
         return
     if a.count("@") != 1:
@@ -2599,7 +2599,7 @@ def cmd_pwned(rest):
             if a in json.dumps(e):
                 hits = hits + 1
     if hits > 0:
-        print(" " + tag("ok") + " this address shows up in " + str(hits) + " vault thing(s) already - " + C + "vault show" + R + D + " to see which" + R)
+        print(" " + tag("ok") + " this address shows up in " + str(hits) + " vault thing(s) already — " + C + "vault show" + R + D + " to see which" + R)
     else:
         print(" " + D + "the vault hasn't seen this address anywhere yet. run an " + C + "email" + R + D + " check and it will" + R)
     print(" " + D + "and the dork pile for it:" + R)
@@ -2617,7 +2617,7 @@ def cmd_watch(rest):
     if u == "":
         print(" usage: watch <url>")
         print(" like: " + C + "watch https://github.com/b0bthegoldfish" + R)
-        print(" " + D + "checks it now and remembers it - run the same thing later and i'll tell you what changed" + R)
+        print(" " + D + "checks it now and remembers it — run the same thing later and i'll tell you what changed" + R)
         print()
         return
     if "://" not in u:
@@ -2655,7 +2655,7 @@ def cmd_watch(rest):
     elif code == 200 and memory != "":
         print(" " + tag("ok") + " still up since i last saw it. boring is good sometimes")
     elif code == 404:
-        print(" " + D + "gone now - but check " + C + "wayback " + u + R + D + " before you mourn it" + R)
+        print(" " + D + "gone now — but check " + C + "wayback " + u + R + D + " before you mourn it" + R)
     print()
     vault_add("web", {"q": "watch: " + u, "got": [[ttl if ttl != "" else "watched url", u, "status " + str(code)]], "when": str(datetime.date.today()) + " " + tstamp()})
 
@@ -2664,11 +2664,11 @@ def cmd_ids(rest):
     u = rest.strip().lstrip("@")
     if u == "":
         print(" usage: ids <username>")
-        print(" like: " + C + "ids b0bthegoldfish" + R + D + " - forges handle variants for when the exact one finds nothing" + R)
+        print(" like: " + C + "ids b0bthegoldfish" + R + D + " — forges handle variants for when the exact one finds nothing" + R)
         print()
         return
     if " " in u or "@" in u:
-        print(" " + D + "that's a name or a mail - this one wants a single handle, no spaces" + R)
+        print(" " + D + "that's a name or a mail — this one wants a single handle, no spaces" + R)
         print()
         return
     sect("handle variants for " + u)
@@ -2708,14 +2708,14 @@ def cmd_ids(rest):
 
 
 def cmd_doctor(rest):
-    sect("doctor - the health check")
+    sect("doctor — the health check")
     okc = 0
     warnc = 0
     if requests != None:
-        print(" " + tag("ok") + " requests lib loaded - sweeps, web, ip, wayback all ready")
+        print(" " + tag("ok") + " requests lib loaded — sweeps, web, ip, wayback all ready")
         okc = okc + 1
     else:
-        print(" " + tag("warn") + " requests missing - sweeps, web, ip, wayback are all off. pip install requests")
+        print(" " + tag("warn") + " requests missing — sweeps, web, ip, wayback are all off. pip install requests")
         warnc = warnc + 1
     print(" " + tag("ok") + " site list holds " + str(len(SITES)) + " sites, code table holds " + str(len(CCODES)) + " countries")
     okc = okc + 1
@@ -2726,9 +2726,9 @@ def cmd_doctor(rest):
         print(" " + tag("ok") + " " + VAULT_FILE + " exists and reads clean")
         okc = okc + 1
     except FileNotFoundError:
-        print(" " + tag("hmm") + " no vault file yet - collect something and run " + C + "vault" + R + D + " to make one" + R)
+        print(" " + tag("hmm") + " no vault file yet — collect something and run " + C + "vault" + R + D + " to make one" + R)
     except ValueError:
-        print(" " + tag("warn") + " " + VAULT_FILE + " is broken json - fix it or move it out of the folder")
+        print(" " + tag("warn") + " " + VAULT_FILE + " is broken json — fix it or move it out of the folder")
         warnc = warnc + 1
     try:
         everything = os.listdir(".")
@@ -2744,10 +2744,10 @@ def cmd_doctor(rest):
             else:
                 badf = badf + 1
     if badf == 0:
-        print(" " + tag("ok") + " all " + str(good) + " json file(s) here read clean - ai mode will swallow them happily")
+        print(" " + tag("ok") + " all " + str(good) + " json file(s) here read clean — ai mode will swallow them happily")
         okc = okc + 1
     else:
-        print(" " + tag("warn") + " " + str(badf) + " broken json file(s), " + str(good) + " fine - ai mode skips the broken ones")
+        print(" " + tag("warn") + " " + str(badf) + " broken json file(s), " + str(good) + " fine — ai mode skips the broken ones")
         warnc = warnc + 1
     try:
         t2 = "osint_write_test.tmp"
@@ -2755,10 +2755,10 @@ def cmd_doctor(rest):
         f.write("x")
         f.close()
         os.remove(t2)
-        print(" " + tag("ok") + " this folder is writable - saving, vaulting and reports will work")
+        print(" " + tag("ok") + " this folder is writable — saving, vaulting and reports will work")
         okc = okc + 1
     except:
-        print(" " + tag("warn") + " can't write in this folder - save, vault and report will fail")
+        print(" " + tag("warn") + " can't write in this folder — save, vault and report will fail")
         warnc = warnc + 1
     print()
     if warnc == 0:
@@ -2771,7 +2771,7 @@ def cmd_doctor(rest):
 def cmd_history(rest):
     sect("this session, newest last")
     if len(HISTORY) == 0:
-        print("  nothing ran yet - everything you type lands here from now on")
+        print("  nothing ran yet — everything you type lands here from now on")
         print()
         return
     start = 0
@@ -2788,7 +2788,7 @@ def cmd_history(rest):
 
 
 def cmd_brief(rest):
-    sect("the brief - one screen of everything")
+    sect("the brief — one screen of everything")
     vaultn = 0
     for k in VAULT:
         vaultn = vaultn + len(VAULT[k])
@@ -2801,7 +2801,7 @@ def cmd_brief(rest):
         if len(VAULT[k]) > 0:
             print("    " + D + k.ljust(9) + R + bar(len(VAULT[k]), max(vaultn, 1), 16) + D + " entries" + R)
     if vaultn == 0:
-        print("    " + D + "empty - " + C + "vault" + R + D + " writes it after your next find" + R)
+        print("    " + D + "empty — " + C + "vault" + R + D + " writes it after your next find" + R)
     print()
     print("  " + HC + "in memory right now" + R)
     if len(LAST) == 0:
@@ -2834,12 +2834,12 @@ def cmd_next(rest):
             vaultn = vaultn + len(VAULT[k])
         if vaultn == 0:
             print("  nothing has happened yet, so the move is simple:")
-            print("    " + C + "hunt <anything you have on them>" + R + D + "  - one command, i pick the tool" + R)
-            print("    " + C + "wizard" + R + D + "  - if you'd rather be asked questions" + R)
+            print("    " + C + "hunt <anything you have on them>" + R + D + "  — one command, i pick the tool" + R)
+            print("    " + C + "wizard" + R + D + "  — if you'd rather be asked questions" + R)
             print()
             return
         print("  the vault holds " + str(vaultn) + " thing(s) but this session hasn't run anything yet:")
-        print("    " + C + "ai" + R + D + "  pick all - the smart half reads the whole vault" + R)
+        print("    " + C + "ai" + R + D + "  pick all — the smart half reads the whole vault" + R)
         print("    " + C + "brief" + R + D + "  one screen of what's in there" + R)
         print()
         return
@@ -2851,31 +2851,31 @@ def cmd_next(rest):
             u = str(e.get("user", ""))
             print("  fresh sweep of " + B + u + R + D + " with " + str(len(e.get("found", []))) + " hits. the moves:" + R)
             if len(e.get("found", [])) > 0:
-                print("    " + C + "watch " + fnd_url(e.get("found", [])[0]) + R + D + "  - keep an eye on the top hit" + R)
-            print("    " + C + "dork " + u + R + D + "  - the pastebin and docs litter" + R)
-            print("    " + C + "case open " + u + R + D + "  - start a file before you forget details" + R)
-            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  - hand it to the smart half" + R)
+                print("    " + C + "watch " + fnd_url(e.get("found", [])[0]) + R + D + "  — keep an eye on the top hit" + R)
+            print("    " + C + "dork " + u + R + D + "  — the pastebin and docs litter" + R)
+            print("    " + C + "case open " + u + R + D + "  — start a file before you forget details" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  — hand it to the smart half" + R)
             break
         if k == "email":
             print("  fresh email check on " + B + str(e.get("addr")) + R + D + ". the moves:" + R)
-            print("    " + C + "pwned " + str(e.get("addr")) + R + D + "  - breach doors for it" + R)
-            print("    " + C + "dork " + str(e.get("addr")) + R + D + "  - where else it turned up" + R)
-            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  - let the ai read it" + R)
+            print("    " + C + "pwned " + str(e.get("addr")) + R + D + "  — breach doors for it" + R)
+            print("    " + C + "dork " + str(e.get("addr")) + R + D + "  — where else it turned up" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  — let the ai read it" + R)
             break
         if k == "phone":
             print("  fresh phone check on " + B + str(e.get("number")) + R + D + ". the moves:" + R)
-            print("    " + C + "web \"" + str(e.get("number")) + "\"" + R + D + "  - numbers get written down all over" + R)
-            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  - the smart half connects it to the rest" + R)
+            print("    " + C + "web \"" + str(e.get("number")) + "\"" + R + D + "  — numbers get written down all over" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "ai" + R + D + "  — the smart half connects it to the rest" + R)
             break
         if k == "deep":
             print("  fresh deep dig on " + B + str(e.get("name")) + R + D + ". the moves:" + R)
-            print("    " + C + "ids " + str(e.get("name")).replace(" ", "").lower() + R + D + "  - handle variants to sweep" + R)
-            print("    " + C + "case note " + str(e.get("name")) + " <what you learned>" + R + D + "  - write it down now, not later" + R)
+            print("    " + C + "ids " + str(e.get("name")).replace(" ", "").lower() + R + D + "  — handle variants to sweep" + R)
+            print("    " + C + "case note " + str(e.get("name")) + " <what you learned>" + R + D + "  — write it down now, not later" + R)
             print("    " + C + "save" + R + D + "  then " + C + "vault" + R + D + "  then " + C + "ai" + R)
             break
         if k in ("ip", "web"):
             print("  last thing was a " + k + " check. the moves:" + R)
-            print("    " + C + "save" + R + D + "  then " + C + "vault" + R + D + "  then " + C + "ai" + R + D + "  - pile it up, hand it over" + R)
+            print("    " + C + "save" + R + D + "  then " + C + "vault" + R + D + "  then " + C + "ai" + R + D + "  — pile it up, hand it over" + R)
             break
     print()
 
@@ -2933,7 +2933,7 @@ def cmd_whois(rest):
         print("  " + C + label.ljust(20) + R + " " + B + tpl.replace("{d}", d) + R)
     print()
     tld = d.rsplit(".", 1)[1]
-    print(" " + D + "tld ." + tld + R + D + " - registries hide owners behind privacy services, a real name in the record is a gift" + R)
+    print(" " + D + "tld ." + tld + R + D + " — registries hide owners behind privacy services, a real name in the record is a gift" + R)
     print(" " + D + "if the site ever mattered: " + C + "wayback " + d + R + D + " pulls its history" + R)
     print()
     vault_add("web", {"q": "whois: " + d, "got": [["domain", d, "doors listed"]], "when": str(datetime.date.today()) + " " + tstamp()})
@@ -3010,6 +3010,7 @@ def boot():
     sect("start here")
     kv("hunt", C + "<anything>" + R + D + "  - one command. i sniff what it is and run the right tool" + R)
     kv("wizard", D + "  - i ask, you answer, i work. nothing to memorize" + R)
+    kv("easy", D + "  - the easy ai mode: questions in, plan built and run, report out" + R)
     sect("or go direct")
     kv("search", C + "<username>" + R + D + "  - across " + str(len(SITES)) + " sites" + R)
     kv("phone", C + "<number>" + R + D + "  - country, mobile or not" + R)
@@ -3018,6 +3019,79 @@ def boot():
     print()
     print(" " + D + "everything else lives in " + C + "help" + R + D + ". leave with " + C + "exit" + R)
     print()
+
+
+def run_easy():
+    # the easy ai mode bridge. the contract with the two helpers:
+    #   osint.py  -> osint.run_wizard() asks the questions, builds and runs the plan,
+    #                saves the answers json itself, returns the payload dict
+    #                (or None if the user bailed)
+    #   report.py -> report.run_report(payload) writes the final report file
+    #                and returns its path ("" if it couldn't write)
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    print()
+    try:
+        import osint
+    except Exception:
+        print(" " + RD + "easy mode isn't built yet" + R + D + " — osint.py is not sitting next to Main.py." + R)
+        print(" " + D + "until it lands, manual mode does everything: " + R + C + "help" + R + D + " shows it all." + R)
+        print()
+        return False
+    payload = None
+    try:
+        payload = osint.run_wizard()
+    except Exception as e:
+        print(" " + RD + "easy mode tripped:" + R + " " + str(e))
+        print(" " + D + "nothing lost, back you go" + R)
+        print()
+        return False
+    if not payload:
+        print(" " + D + "easy mode closed without a run, nothing to report" + R)
+        print()
+        return False
+    made = ""
+    try:
+        import report
+        if hasattr(report, "run_report"):
+            made = report.run_report(payload)
+        elif hasattr(report, "make_report"):
+            made = report.make_report(payload)
+        if made:
+            print(" " + GB + "report ready: " + R + C + str(made) + R)
+    except ImportError:
+        print(" " + Y + "report.py isn't built yet" + R + D + " — your answers are saved, the report comes when it lands" + R)
+    except Exception as e:
+        print(" " + RD + "the report step tripped:" + R + " " + str(e))
+    print()
+    return True
+
+
+def mode_pick():
+    print()
+    sect("pick your mode")
+    print("  " + C + "1. easy ai mode" + R + D + "   - i ask simple questions, build the plan, run it, write the report" + R)
+    print("  " + C + "2. manual mode" + R + D + "    - the full terminal. every command, every tool, total control" + R)
+    print()
+    while True:
+        try:
+            a = input(" " + D + "pick 1 or 2 (enter = manual) > " + R).strip().lower()
+        except KeyboardInterrupt:
+            print()
+            bye()
+            return None
+        except EOFError:
+            print()
+            bye()
+            return None
+        if a in ("1", "e", "easy", "easy ai", "easy mode", "ai", "ez"):
+            return "easy"
+        if a in ("2", "m", "manual", "manual mode", "shell"):
+            return "manual"
+        if a == "":
+            return "manual"
+        print(" " + RD + "just 1 or 2" + R)
 
 
 def run():
@@ -3060,6 +3134,9 @@ def run():
 
             elif cmd == "wizard":
                 cmd_wizard(rest)
+
+            elif cmd in ("easy", "ez"):
+                run_easy()
 
             elif cmd == "case":
                 cmd_case(rest)
@@ -3141,11 +3218,11 @@ def run():
                 if rest != "":
                     kind, why = smart_kind(rest)
                     print(" " + D + "that's not a command, but \"" + rest + "\" reads like a " + kind + " to me. try:" + R)
-                    print("   " + C + "hunt " + rest + R + D + "  - one command, i pick the tool" + R)
+                    print("   " + C + "hunt " + rest + R + D + "  — one command, i pick the tool" + R)
                     print()
                 elif "@" in cmd or digitsonly(cmd) != "":
                     print(" " + D + "no command called \"" + cmd + "\", but it reads like a target. try:" + R)
-                    print("   " + C + "hunt " + cmd + R + D + "  - one command, i pick the tool" + R)
+                    print("   " + C + "hunt " + cmd + R + D + "  — one command, i pick the tool" + R)
                     print()
                 else:
                     unknown(cmd)
@@ -3159,4 +3236,23 @@ if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
     helpcmd()
 else:
     boot()
-    run()
+    while True:
+        mode = mode_pick()
+        if mode is None:
+            break
+        if mode == "easy":
+            ok = run_easy()
+            if not ok:
+                continue
+            try:
+                a2 = input(" " + D + "enter = manual mode to keep digging, q = leave > " + R).strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                print()
+                a2 = "q"
+            if a2 in ("q", "quit", "exit"):
+                bye()
+                break
+            run()
+            break
+        run()
+        break
