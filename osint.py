@@ -1,3118 +1,1649 @@
-import os
-import json
-import re
-import shutil
-import sys
-import time
+import sys, os, json, time, random, re, datetime, hashlib
 
-CY = "\033[96m"
-CG = "\033[92m"
-CW = "\033[97m"
-CB = "\033[1;97m"
-CYL = "\033[93m"
-CRD = "\033[91m"
-CD = "\033[90m"
-CX = "\033[0m"
+try:
+    import requests
+except:
+    requests = None
 
-BRAIN_LAST = None
+R = "\033[0m"; C = "\033[96m"; G = "\033[92m"; Y = "\033[93m"
+B = "\033[94m"; D = "\033[90m"; RD = "\033[91m"
+HC = "\033[1;95m"; GB = "\033[1;92m"; W = "\033[97m"
+HR = "\033[38;5;98m"
 
+UA = "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0"
+HDRS = {"User-Agent": UA}
 
-def read_one(path):
+TAGLINES = ["answer what you know, skip the rest", "blanks are fine", "you type, i do the running", "the lab file remembers every run"]
+WAITLINES = ["running the plan...", "knocking on doors...", "this part takes a bit...", "cross-checking everything..."]
+EMPTYLINES = ["nothing came back, happens sometimes", "quiet run, nothing stuck", "cold run, try more usernames next time"]
+ASKSTYLE = ["short answers are fine, blank skips the question", "one answer per line, blank = skip", "the org answer unlocks domain lookups, fill it if you know it"]
+
+QUESTIONS = [
+    ("name", "full name", "their full name? first and last helps", "like: john smith"),
+    ("age", "age or year", "how old are they, or birth year?", "like: 27 or 1998"),
+    ("city", "city / country", "where they live or lived?", "like: leeds, uk"),
+    ("usernames", "usernames", "usernames or handles you remember, comma apart", "like: jsmith, goldfish99"),
+    ("emails", "emails", "email addresses, comma apart", "like: jsmith@gmail.com, j98@outlook.com"),
+    ("phones", "phone numbers", "phone numbers, comma apart", "like: +447700900123"),
+    ("sites", "sites", "sites you know they were on, comma apart", "like: github, steam, instagram"),
+    ("words", "keywords", "nicknames, bands, games, anything tied to them?", "like: chess, minecraft"),
+    ("notes", "anything else", "anything else worth searching? one free line", "plain words is fine"),
+    ("org", "work / school", "company, school or club tied to them? helps with domains and dorks", "like: university of leeds"),
+]
+
+SITESET = [
+    ("github", "https://github.com/{}"), ("gitlab", "https://gitlab.com/{}"), ("dev.to", "https://dev.to/{}"),
+    ("medium", "https://medium.com/@{}"), ("reddit", "https://www.reddit.com/user/{}"), ("twitter", "https://twitter.com/{}"),
+    ("instagram", "https://www.instagram.com/{}"), ("facebook", "https://www.facebook.com/{}"), ("tiktok", "https://www.tiktok.com/@{}"),
+    ("youtube", "https://www.youtube.com/@{}"), ("twitch", "https://www.twitch.tv/{}"), ("telegram", "https://t.me/{}"),
+    ("steam", "https://steamcommunity.com/id/{}"), ("chess", "https://www.chess.com/member/{}"), ("lichess", "https://lichess.org/@/{}"),
+    ("soundcloud", "https://soundcloud.com/{}"), ("spotify", "https://open.spotify.com/user/{}"), ("letterboxd", "https://letterboxd.com/{}"),
+    ("myanimelist", "https://myanimelist.net/profile/{}"), ("goodreads", "https://www.goodreads.com/{}"), ("pinterest", "https://www.pinterest.com/{}"),
+    ("tumblr", "https://{}.tumblr.com"), ("imgur", "https://imgur.com/user/{}"), ("linktree", "https://linktr.ee/{}"),
+    ("about.me", "https://about.me/{}"), ("keybase", "https://keybase.io/{}"), ("dockerhub", "https://hub.docker.com/u/{}"),
+    ("pypi", "https://pypi.org/user/{}"), ("kaggle", "https://www.kaggle.com/{}"), ("deviantart", "https://www.deviantart.com/{}"),
+    ("huggingface", "https://huggingface.co/{}"), ("mastodon", "https://mastodon.social/@{}"), ("bluesky", "https://bsky.app/profile/{}"), ("vk", "https://vk.com/{}"),
+    ("ok", "https://ok.ru/{}"), ("behance", "https://www.behance.net/{}"), ("codewars", "https://www.codewars.com/users/{}"), ("lastfm", "https://www.last.fm/user/{}"),
+    ("dribbble", "https://dribbble.com/{}"), ("itch", "https://{}.itch.io"), ("xing", "https://www.xing.com/profile/{}"), ("flickr", "https://www.flickr.com/people/{}"),
+    ("500px", "https://500px.com/p/{}"), ("unsplash", "https://unsplash.com/@{}"), ("wattpad", "https://www.wattpad.com/user/{}"), ("substack", "https://{}.substack.com"),
+    ("buymeacoffee", "https://buymeacoffee.com/{}"), ("slideshare", "https://www.slideshare.net/{}"),
+]
+
+FREEPROV = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "proton.me", "protonmail.com", "icloud.com", "aol.com", "gmx.com", "yandex.com", "zoho.com"]
+DISPOSABLE = ["mailinator.com", "10minutemail.com", "guerrillamail.com", "tempmail.com", "temp-mail.org", "yopmail.com", "trashmail.com", "getnada.com", "grr.la"]
+
+CCODES = {
+    "1": "usa or canada", "7": "russia or kazakhstan", "20": "egypt", "27": "south africa", "30": "greece", "31": "netherlands",
+    "32": "belgium", "33": "france", "34": "spain", "39": "italy", "40": "romania", "41": "switzerland", "44": "uk", "45": "denmark",
+    "46": "sweden", "47": "norway", "48": "poland", "49": "germany", "51": "peru", "52": "mexico", "53": "cuba", "54": "argentina",
+    "55": "brazil", "56": "chile", "57": "colombia", "58": "venezuela", "61": "australia", "62": "indonesia", "63": "philippines",
+    "64": "new zealand", "65": "singapore", "66": "thailand", "81": "japan", "82": "south korea", "84": "vietnam", "86": "china",
+    "90": "turkey", "91": "india", "92": "pakistan", "93": "afghanistan", "94": "sri lanka", "98": "iran", "212": "morocco",
+    "216": "tunisia", "233": "ghana", "234": "nigeria", "254": "kenya", "256": "uganda", "351": "portugal", "353": "ireland",
+    "358": "finland", "380": "ukraine", "420": "czech republic", "506": "costa rica", "591": "bolivia", "598": "uruguay",
+    "852": "hong kong", "880": "bangladesh", "961": "lebanon", "962": "jordan", "964": "iraq", "966": "saudi arabia",
+    "971": "uae", "972": "israel", "977": "nepal", "995": "georgia", "998": "uzbekistan",
+}
+
+NUMLINKS = [("whatsapp", "https://wa.me/{}"), ("truecaller", "https://www.truecaller.com/search/global/{}"), ("google it", "https://www.google.com/search?q=%22{}%22"), ("sync me", "https://www.sync.me/search/?number={}"), ("numlookup", "https://www.numlookup.com/?number={}")]
+MAILDOORS = [("have i been pwned", "https://haveibeenpwned.com/account/{a}"), ("epieos", "https://epieos.com/?q={a}"), ("pastebin dork", "https://www.google.com/search?q=%22{a}%22+site%3Apastebin.com"), ("google everything", "https://www.google.com/search?q=%22{a}%22"), ("skype or discord", "https://www.google.com/search?q=%22{a}%22+%28skype+OR+discord+OR+slack%29")]
+
+DORKBITS = [("pastebin", "{u} site:pastebin.com"), ("linkedin", "{u} site:linkedin.com"),
+            ("social", "{u} (site:twitter.com OR site:reddit.com OR site:instagram.com)"), ("docs", "{u} (filetype:pdf OR filetype:doc OR filetype:xls)"),
+            ("forums", "{u} (inurl:forum OR inurl:thread OR inurl:topic)"), ("video", "{u} (site:youtube.com OR site:vimeo.com)"),
+            ("news", "{u} (news OR article OR interview OR obituary)"), ("wiki", "{u} (site:wikipedia.org OR site:wikidata.org)"),
+            ("resumes", "{u} (cv OR resume OR \"curriculum vitae\")"), ("leaks", "{u} (site:ghostbin.com OR site:controlc.com OR site:paste.ee)")]
+
+PASTEBINS = [("pastebin", "site:pastebin.com"), ("ghostbin", "site:ghostbin.com"), ("controlc", "site:controlc.com"), ("paste.ee", "site:paste.ee"), ("textbin", "site:textbin.xyz")]
+PROVSETS = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com"]
+PHONETYPES = {"44": {"7": "uk mobile", "1": "uk landline", "2": "uk landline", "3": "uk landline", "8": "uk freephone or business"},
+              "1": {"9": "often toll or voip", "2": "often landline", "3": "often landline", "4": "often landline"},
+              "61": {"4": "australia mobile"}, "49": {"15": "germany mobile", "16": "germany mobile", "17": "germany mobile"},
+              "33": {"6": "france mobile", "7": "france mobile"}, "34": {"6": "spain mobile", "7": "spain mobile"}}
+
+NAMEPAL = ["\033[38;5;39m", "\033[38;5;51m", "\033[38;5;87m", "\033[38;5;99m", "\033[38;5;176m", "\033[38;5;205m"]
+
+def sect(t):
+    left = " " + t + " "
+    print("\n" + HR + "--" + HC + left + HR + ("-" * max(4, 56 - len(left) - 2)) + R)
+
+def kv(k, v, w=12):
+    print("  " + D + k.ljust(w) + R + " " + str(v))
+
+def tag(kind):
+    return {"ok": GB + "[+]" + R, "meh": Y + "[~]" + R,
+            "info": C + "[i]" + R, "warn": Y + "[!]" + R, "hmm": D + "[?]" + R}[kind]
+
+def pick(items):
+    return random.choice(items)
+
+def digits(s):
+    return "".join(ch for ch in s if ch.isdigit())
+
+def squash(s):
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+def qurl(q):
+    q = q.replace("%", "%25").replace('"', "%22").replace(":", "%3A")
+    return q.replace("(", "%28").replace(")", "%29").replace(" ", "+")
+
+def geturl(u, t=8):
+    if requests == None:
+        return None
     try:
-        f = open(path, "r", encoding="utf-8")
+        return requests.get(u, headers=HDRS, timeout=t)
+    except:
+        return None
+
+def json_get(u, t=8):
+    r = geturl(u, t)
+    if r == None or r.status_code != 200:
+        return None
+    try:
+        return json.loads(r.text)
+    except:
+        return None
+
+def strip_tags(s):
+    out = re.sub(r"<[^>]*>", "", s)
+    out = out.replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'").replace("&nbsp;", " ")
+    return " ".join(out.split())
+
+def page_title(htm):
+    a = htm.find("<title")
+    if a == -1:
+        return ""
+    b = htm.find("</title>", a)
+    gt = htm.find(">", a)
+    return strip_tags(htm[gt + 1:b])[:90] if b != -1 and gt != -1 else ""
+
+def fixlink(u):
+    if "uddg=" in u:
+        u = u.split("uddg=")[1].split("&")[0].replace("%3A", ":").replace("%2F", "/").replace("%3F", "?").replace("%3D", "=").replace("%26", "&")
+    return ("https:" + u if u.startswith("//") else u).replace("&amp;", "&")
+
+def grab(p):
+    a = p.find('href="')
+    b = p.find('"', a + 6)
+    c = p.find(">", b)
+    d = p.find("</a>", c)
+    if a == -1 or b == -1 or c == -1 or d == -1:
+        return None
+    return (strip_tags(p[c + 1:d]), p[a + 6:b])
+
+def md5hash(s):
+    return hashlib.md5(s.encode("utf-8")).hexdigest()
+
+def meta_of(htm):
+    m = re.search(r'<meta[^>]+name="description"[^>]+content="([^"]*)"', htm)
+    if m == None:
+        m = re.search(r'<meta[^>]+property="og:description"[^>]+content="([^"]*)"', htm)
+    if m == None:
+        m = re.search(r'<meta[^>]+property="og:title"[^>]+content="([^"]*)"', htm)
+    return strip_tags(m.group(1))[:120] if m else ""
+
+def relme_of(htm):
+    out = []
+    for m in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>', htm):
+        back = htm[max(0, m.start() - 140):m.start()]
+        if 'rel="me"' in back or "rel='me'" in back:
+            out.append(m.group(1))
+    return list(dict.fromkeys(out))[:8]
+
+def emails_in(htm):
+    raw = re.findall(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", htm.lower())
+    skip = ("example.com", "sentry", "wixpress", "@2x", "@3x", ".png", ".jpg", ".gif", ".webp", ".svg", "domain.com", "email.com")
+    return [e for e in dict.fromkeys(raw) if not any(s in e for s in skip)][:8]
+
+def social_in(htm):
+    out = []
+    for m in re.finditer(r'https?://(?:www\.)?(twitter|x|instagram|facebook|linkedin|tiktok|youtube|github)\.com/[A-Za-z0-9_.\-]{2,40}', htm):
+        out.append(m.group(0).rstrip("/"))
+    return list(dict.fromkeys(out))[:8]
+
+def registrar_of(d):
+    for ent in d.get("entities", []):
+        if "registrar" in (ent.get("roles") or []):
+            for v in ((ent.get("vcardArray") or [None, []])[1] or []):
+                if len(v) > 3 and v[0] == "fn":
+                    return str(v[3])
+    return ""
+
+def gh_commit_mails(events):
+    mails = []
+    for e2 in events:
+        for cm in ((e2.get("payload") or {}).get("commits") or []):
+            em = str(((cm.get("author") or {}).get("email")) or "")
+            if em != "" and "noreply" not in em and "users.noreply.github.com" not in em:
+                mails.append(em)
+    return list(dict.fromkeys(mails))[:8]
+
+def ddg_results(r):
+    snips = []
+    for p in r.text.split('class="result__snippet"')[1:]:
+        c = p.find(">")
+        d = p.find("</a>")
+        if d == -1:
+            d = p.find("</td>")
+        if c != -1 and d != -1:
+            snips.append(strip_tags(p[c + 1:d])[:260])
+    got = []
+    for i, p in enumerate(r.text.split('class="result__a"')[1:]):
+        g = grab(p)
+        if g == None or g[0] == "":
+            continue
+        got.append([g[0][:120], fixlink(g[1]), snips[i] if i < len(snips) else ""])
+        if len(got) == 10:
+            break
+    return got
+
+def bing_results(r):
+    got = []
+    for p in r.text.split('<li class="b_algo"')[1:]:
+        h2 = p.find("<h2")
+        if h2 == -1:
+            continue
+        g = grab(p[h2:h2 + 1200])
+        if g == None or g[0] == "":
+            continue
+        pe = p.find("<p", p.find("</a>"))
+        desc = ""
+        if pe != -1 and p.find("</p>", pe) != -1:
+            desc = strip_tags(p[p.find(">", pe) + 1:p.find("</p>", pe)])[:260]
+        got.append([g[0][:120], g[1].replace("&amp;", "&"), desc])
+        if len(got) == 10:
+            break
+    return got
+
+def ddg_lookup(q):
+    r = geturl("https://html.duckduckgo.com/html/?q=" + q.replace(" ", "+"), 12)
+    got = ddg_results(r) if r != None and r.status_code == 200 else []
+    if len(got) > 0:
+        return got
+    r = geturl("https://www.bing.com/search?q=" + q.replace(" ", "+") + "&count=15", 12)
+    return bing_results(r) if r != None and r.status_code == 200 else []
+
+def pbar(done, total, width=24):
+    total = max(total, 1)
+    filled = min(max(int(round(width * done / total)), 0), width)
+    pct = str(int(100 * done / total)).rjust(3)
+    return G + "*" * filled + D + "*" * (width - filled) + R + D + " " + pct + "% * " + str(done) + "/" + str(total) + R
+
+def answer_list(a, key):
+    return [b.strip() for b in a.get(key, "").split(",") if b.strip() != ""]
+
+def birth_years(a):
+    years = []
+    raw = a.get("age", "").strip()
+    if raw == "":
+        return years
+    d = digits(raw)
+    yr = datetime.datetime.now().year
+    if len(d) == 4:
+        years.append(d)
+    elif len(d) == 2 and len(raw.replace(" ", "")) == 2:
+        years += ["19" + d, "20" + d, str(yr - int(d)), str(yr - int(d) - 1)]
+    elif 1 <= len(d) <= 3:
+        years += [str(yr - int(d)), str(yr - int(d) - 1)]
+    return list(dict.fromkeys(years))
+
+def shapes_for(a):
+    forms = []
+    words = a.get("name", "").strip().lower().split()
+    usernames = [h.lower() for h in answer_list(a, "usernames")]
+    base = ""
+    if len(words) >= 2:
+        f, l = words[0], words[-1]
+        base = f + l
+        forms += [f + l, f + "." + l, f + "_" + l, f + "-" + l, l + f, l + "." + f, f[0] + l, f[0] + "." + l, f + l[:1], f + "_" + l[:1]]
+    elif len(words) == 1:
+        base = squash(words[0])
+        forms += [base, base + "_", "_" + base, "the" + base]
+    elif len(usernames) > 0:
+        base = usernames[0]
+    forms += usernames
+    for w in answer_list(a, "words"):
+        sw = squash(w)
+        if len(sw) >= 3:
+            forms.append(sw)
+    for y in birth_years(a):
+        if base != "":
+            forms += [base + y, base + y[-2:]]
+    return list(dict.fromkeys(f for f in forms if f != ""))[:16]
+
+def pick_sites(a):
+    want = [s.lower() for s in answer_list(a, "sites")]
+    pool = [s for s in SITESET if s[0] in want]
+    return pool if len(want) > 0 and len(pool) > 0 else SITESET[:30]
+
+def best_handles(a):
+    handles = [h.lower() for h in answer_list(a, "usernames")]
+    return (handles + [s for s in shapes_for(a) if s not in handles])[:3]
+
+def ask_questions():
+    sect("questions")
+    print("  " + D + pick(ASKSTYLE) + R)
+    print()
+    answers = {}
+    n = 0
+    for key, label, prompt, hint in QUESTIONS:
+        n = n + 1
+        try:
+            a = input("  " + HC + str(n) + "/" + str(len(QUESTIONS)) + " " + W + prompt + R + D + "  (" + hint + ")\n   > " + R).strip()
+        except EOFError:
+            print()
+            a = ""
+        except KeyboardInterrupt:
+            print()
+            try:
+                b = input("  " + Y + "stop the whole thing? enter = yes, n = keep going: " + R).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                b = "y"
+            if not b.startswith("n"):
+                return None
+            a = ""
+        if a.lower() in ("skip", "-", "none"):
+            a = ""
+        if a != "" and ((key == "emails" and "@" not in a) or (key == "phones" and len(digits(a)) < 7)):
+            print("   " + tag("warn") + " " + D + "that doesnt look like a " + key + " but keeping it anyway" + R)
+        answers[key] = a
+    print()
+    return answers
+
+def show_summary(a):
+    sect("your answers")
+    given = 0
+    for key, label, prompt, hint in QUESTIONS:
+        v = a.get(key, "")
+        if v != "":
+            given = given + 1
+        kv(label, (W + v + R) if v != "" else (D + "skipped" + R))
+    print()
+    if given == 0:
+        print(" " + tag("meh") + " you skipped everything, nothing to run")
+    else:
+        print(" " + D + str(given) + " of " + str(len(QUESTIONS)) + " answered" + R)
+    print()
+
+def build_plan(a):
+    steps = []
+    hasname = a.get("name", "").strip() != ""
+    hascity = a.get("city", "").strip() != ""
+    hasorg = a.get("org", "").strip() != ""
+    emails = answer_list(a, "emails")
+    phones = answer_list(a, "phones")
+    words = answer_list(a, "words")
+    shapes = shapes_for(a)
+    handles = best_handles(a)
+    owndoms = [e for e in emails if e.split("@", 1)[-1] not in FREEPROV and e.split("@", 1)[-1] not in DISPOSABLE]
+    steps.append(["recall", "check the lab file for older runs on this one"])
+    if hasname or len(answer_list(a, "usernames")) > 0:
+        steps.append(["read", "read the answers, guess birth years"])
+    if requests != None and hasname:
+        steps.append(["names", "look up the first name in the public name apis"])
+    if len(shapes) > 0:
+        steps.append(["shapes", "make " + str(len(shapes)) + " handle versions to try"])
+    if requests != None and len(shapes) > 0:
+        steps.append(["sweep", "check " + str(len(pick_sites(a)) * len(handles)) + " profiles on the big sites"])
+    if requests != None and len(handles) > 0:
+        steps.append(["deep", "pull github, gitlab, reddit, keybase, mastodon, chess and bluesky records"])
+    if requests != None and (hasname or len(handles) > 0 or len(words) > 0):
+        steps.append(["mentions", "search reddit and hacker news for talk about them"])
+    if requests != None and len(handles) > 0:
+        steps.append(["cross", "cross-check the api findings against your answers"])
+    if len(emails) > 0:
+        steps.append(["mails", "break down the emails, gravatar, avatar, emailrep"])
+    if requests != None and len(emails) > 0:
+        steps.append(["faces", "reverse image doors for their avatar"])
+    if requests != None and hasname and len(a.get("name", "").split()) >= 2:
+        steps.append(["mailvars", "guess 32 email spellings and test them against gravatar"])
+    if requests != None and (len(owndoms) > 0 or hasorg):
+        steps.append(["domains", "rdap the domains, pull the homepages, harvest emails and socials"])
+    if len(phones) > 0:
+        steps.append(["phone", "read the numbers, country codes and phone dorks"])
+    if requests != None and (hasname or len(words) > 0 or hascity):
+        steps.append(["web", "web search for name, city and keywords"])
+        steps.append(["dorks", "run the " + str(len(DORKBITS)) + " google dorks"])
+    if requests != None and (len(handles) > 0 or len(emails) > 0):
+        steps.append(["pastes", "dig the paste sites for handles and emails"])
+    if requests != None and hasname:
+        steps.append(["wiki", "check wikipedia and wikidata for the name"])
+    if requests != None and len(handles) > 0:
+        steps.append(["wayback", "check the wayback machine for archived profile pages"])
+    if requests != None and len(shapes) > len(handles):
+        steps.append(["again", "second sweep with the spare handle variants"])
+    steps.append(["timeline", "sort every date found into one timeline"])
+    steps.append(["report", "write the report, the hits csv and the payload"])
+    return steps
+
+def show_plan(plan):
+    sect("plan")
+    n = 1
+    for s in plan:
+        print("  " + C + str(n) + "." + R + " " + W + s[0] + R + D + " - " + s[1] + R)
+        n = n + 1
+    print()
+    if requests == None:
+        print(" " + tag("warn") + " no requests lib so the net steps are off. " + C + "pip install requests" + R + D + " to turn them on" + R)
+        print()
+    print(" " + D + "it runs on its own from here. ctrl-c skips the step you're on, the rest keeps going\n" + R)
+
+def new_results():
+    return {"notes": [], "shapes": [], "site_hits": [], "emails": [], "phones": [],
+            "web": [], "dorks": [], "counts": {}, "steps_done": [], "years": [], "handles": [],
+            "deep": [], "recall": [], "names": {}, "mentions": [], "domains": [], "mailvars": [],
+            "wayback": [], "relme": [], "timeline": [], "extras": [], "avatar": ""}
+
+def step_read(a, res):
+    name = a.get("name", "").strip()
+    if name != "":
+        w = name.split()
+        if len(w) == 1:
+            res["notes"].append("one word name, could be a handle")
+            print("  one word -> reads more like a handle than a name")
+        else:
+            res["notes"].append(str(len(w)) + " words, looks like a real name")
+            print("  " + str(len(w)) + " words -> looks like a real name")
+        if digits(name) != "":
+            res["notes"].append("digits inside the name, maybe a birth year in there")
+            print("  digits in the name -> maybe a birth year tucked in")
+    years = birth_years(a)
+    if len(years) > 0:
+        res["years"] = years
+        print("  birth year guess: " + G + ", ".join(years) + R + D + " (used as handle suffixes)" + R)
+    if a.get("city", "").strip() != "":
+        res["notes"].append("location: " + a.get("city", "").strip())
+        print("  location noted, goes into the web searches")
+    if a.get("org", "").strip() != "":
+        res["notes"].append("org: " + a.get("org", "").strip())
+        print("  org noted -> goes into domain guesses and the dorks")
+    for k2, word2 in (("emails", "email(s)"), ("phones", "number(s)")):
+        if len(answer_list(a, k2)) > 0:
+            res["notes"].append(str(len(answer_list(a, k2))) + " " + word2 + " to check")
+    print("  notes made: " + str(len(res["notes"])))
+
+def step_shapes(a, res):
+    res["shapes"] = shapes_for(a)
+    print("  " + str(len(res["shapes"])) + " handle versions to try:")
+    line = "   "
+    for s in res["shapes"]:
+        line = line + G + s + R + D + "  " + R
+        if len(line) > 68:
+            print(line)
+            line = "   "
+    if line.strip() != "":
+        print(line)
+    res["counts"]["shapes"] = len(res["shapes"])
+    res["handles"] = best_handles(a)
+    print("  sweep will use: " + C + ", ".join(res["handles"]) + R)
+
+BADTITLES = ("not found", "doesn't exist", "page not found", "content not available", "error", "oops")
+
+def classify(ttl, words):
+    low = ttl.lower()
+    if any(x in low for x in BADTITLES):
+        return "miss"
+    return "hit" if any(w in low for w in words) else "maybe"
+
+def show_hit(name, url, ttl):
+    print("\r" + " " * 60)
+    print("  " + tag("ok") + " " + HC + name + R + " " + B + url + R + ("\n      " + D + ttl + R if ttl != "" else ""))
+
+def step_sweep(a, res):
+    handles = res["handles"]
+    pool = pick_sites(a)
+    total = len(pool) * len(handles)
+    print("  " + D + pick(WAITLINES) + R + D + " (" + str(total) + " checks, this is the slow one)" + R)
+    found = 0
+    done = 0
+    maybe = 0
+    for h in handles:
+        words = [w for w in re.split(r"[^a-z0-9]+", h) if len(w) >= 3]
+        words = words + [w for w in a.get("name", "").lower().split() if len(w) >= 3]
+        for s in pool:
+            done = done + 1
+            url = s[1].format(h)
+            r = geturl(url, 6)
+            code = r.status_code if r != None else 0
+            sys.stdout.write("\r  " + pbar(done, total) + "   ")
+            sys.stdout.flush()
+            if code == 200:
+                ttl = page_title(r.text)
+                kind = classify(ttl, words)
+                if kind == "hit":
+                    meta = meta_of(r.text)
+                    res["site_hits"].append([s[0], url, ttl, meta])
+                    found = found + 1
+                    show_hit(s[0], url, ttl)
+                    if s[0] in ("github", "mastodon"):
+                        mine = relme_of(r.text)
+                        if len(mine) > 0:
+                            res["relme"] += [(s[0] + "/" + h, x) for x in mine]
+                            print("      " + D + "self-declared links: " + ", ".join(mine[:3]) + R)
+                    if meta != "":
+                        print("      " + D + "page says: " + meta[:80] + R)
+                elif kind == "maybe":
+                    res["site_hits"].append([s[0], url, ttl + " (generic title, maybe)", ""])
+                    maybe = maybe + 1
+            time.sleep(random.randint(2, 5) / 10)
+    print("\r" + " " * 60 + "\r  " + pbar(done, total))
+    print()
+    res["counts"]["sites"] = found
+    res["counts"]["maybe"] = maybe
+    if found == 0 and maybe == 0:
+        print("  " + tag("warn") + " " + pick(EMPTYLINES))
+    elif found == 0:
+        print("  " + tag("meh") + " no solid hits, but " + str(maybe) + " pages came back with generic titles, worth opening by hand")
+    else:
+        print("  " + tag("ok") + " " + str(found) + " live profiles found" + (", " + str(maybe) + " more just generic titles" if maybe > 0 else ""))
+    print()
+
+def step_mails(a, res):
+    addrs = [x.strip().lower() for x in answer_list(a, "emails")]
+    for addr in addrs:
+        if "@" not in addr:
+            print("  " + tag("hmm") + " " + D + addr + " has no @ in it, skipped" + R)
+            continue
+        local, dom = addr.split("@", 1)
+        if dom in DISPOSABLE:
+            kind = "throwaway"
+            note = Y + "burner mail" + R + D + ", dont expect much history on it" + R
+        elif dom in FREEPROV:
+            kind = "free mail"
+            note = D + "big provider, says nothing on its own" + R
+        else:
+            kind = "own domain"
+            note = C + "own domain" + R + D + ", company or school or personal, worth a look" + R
+        grav = False
+        prof = None
+        if requests != None and local != "" and dom != "":
+            h = md5hash(addr)
+            r = geturl("https://www.gravatar.com/avatar/" + h + "?d=404&s=80", 8)
+            grav = r != None and r.status_code == 200
+            if grav:
+                d = json_get("https://www.gravatar.com/" + h + ".json")
+                if d != None and len(d.get("entry", [])) > 0:
+                    prof = d["entry"][0]
+        rep = None
+        if requests != None and dom not in DISPOSABLE:
+            rep = json_get("https://emailrep.io/" + addr, 8)
+            if rep != None and rep.get("status") != None:
+                rep = None
+        res["emails"].append({"addr": addr, "kind": kind, "gravatar": grav, "profile": (prof or {}), "rep": (rep or {})})
+        print("  " + tag("info") + " " + B + addr + R + D + " " + kind + R + ("  " + GB + "gravatar exists" + R if grav else ""))
+        print("      " + D + note + R)
+        if rep != None and rep.get("reputation"):
+            profs2 = ", ".join(str(x) for x in (rep.get("profiles") or [])[:6])
+            print("      " + D + "emailrep: " + str(rep.get("reputation")) + " reputation, " + ("suspicious, " if rep.get("suspicious") else "not flagged, ") + str(rep.get("references", 0)) + " references" + (", seen on " + profs2 if profs2 != "" else "") + R)
+        xb = None
+        if requests != None and dom not in DISPOSABLE:
+            xb = json_get("https://api.xposedornot.com/v1/check-email/" + addr, 8)
+        if xb != None and str(xb.get("exposed", "")).lower() == "true":
+            brs = ((xb.get("breaches_summary") or {}).get("breaches")) or (xb.get("breaches") or [])
+            print("      " + RD + "in " + str(len(brs)) + " known breach(es): " + ", ".join(str(x)[:28] for x in brs[:5]) + R)
+            res["emails"][-1]["breaches"] = [str(x) for x in brs[:12]]
+        elif xb != None:
+            print("      " + D + "not in the public breach db xposedornot checks" + R)
+        if prof != None:
+            print("      " + GB + "gravatar profile: " + str(prof.get("displayName") or "?") + R + D + ("  in " + str(prof.get("currentLocation")) if prof.get("currentLocation") else "") + R)
+            accs = prof.get("accounts") or []
+            if len(accs) > 0:
+                print("      " + D + "linked there: " + ", ".join(str(x.get("shortname") or x.get("domain")) for x in accs[:6]) + R)
+        if grav and res["avatar"] == "":
+            pic = geturl("https://www.gravatar.com/avatar/" + h + "?d=404&s=400", 10)
+            if pic != None and pic.status_code == 200 and len(pic.content) > 500:
+                fname = "easy_avatar_" + safe_name(local)[:20] + ".jpg"
+                try:
+                    f = open(fname, "wb")
+                    f.write(pic.content)
+                    f.close()
+                    res["avatar"] = fname
+                    res["extras"].append(fname)
+                    print("      " + GB + "avatar saved: " + fname + R)
+                    print("      " + D + "reverse image it at: yandex.com/images/search?rpt=imageview&url=gravatar.com/avatar/" + h + R)
+                except:
+                    pass
+        for label, tpl in MAILDOORS[:3]:
+            print("      " + C + label.ljust(20) + R + " " + B + tpl.replace("{a}", qurl(addr).replace("+", "%20")) + R)
+    res["counts"]["emails"] = len(res["emails"])
+    print("  emails read: " + str(len(res["emails"])) + " of " + str(len(addrs)))
+
+def step_phone(a, res):
+    nums = answer_list(a, "phones")
+    for raw in nums:
+        num = digits(raw)
+        if len(num) < 7:
+            print("  " + tag("hmm") + " " + D + raw + " is too short for a number, skipped" + R)
+            continue
+        cc = ""
+        for ln in (3, 2, 1):
+            if num[:ln] in CCODES:
+                cc = num[:ln]
+                break
+        country = CCODES.get(cc, "unknown code")
+        restn = num[len(cc):] if cc != "" else num
+        kindn = (PHONETYPES.get(cc) or {}).get(restn[:1], "")
+        pretty = ("+" + cc + " ") if cc != "" else ""
+        for i in range(0, len(restn), 3):
+            pretty = pretty + restn[i:i + 3] + " "
+        res["phones"].append({"number": "+" + num, "country": country, "digits": len(num), "type": kindn})
+        print("  " + tag("info") + " " + B + "+" + num + R + D + " " + country + (" (+" + cc + ")" if cc != "" else "") + ", " + str(len(num)) + " digits" + (("  " + kindn) if kindn != "" else "") + R)
+        for label, tpl in NUMLINKS[:2]:
+            link = tpl.format(num) if label == "whatsapp" else tpl.format("%2B" + num)
+            print("      " + C + label.ljust(12) + R + " " + B + link + R)
+        for label, dtext in (("number dork", '"' + "+" + num + '"'), ("apps dork", '"' + num + '" (whatsapp OR telegram OR signal)')):
+            link = "https://www.google.com/search?q=" + qurl(dtext)
+            res["dorks"].append([label, dtext, link])
+            print("      " + C + label.ljust(12) + R + " " + B + link[:96] + R)
+        got = ddg_lookup('"' + "+" + num + '"')
+        gotn = 0
+        for r2 in got[:4]:
+            res["web"].append([r2[0], r2[1], r2[2], "phone: +" + num])
+            gotn = gotn + 1
+        if gotn > 0:
+            print("      " + tag("ok") + " " + str(gotn) + " page(s) mention this number, added to the web pile")
+        else:
+            print("      " + D + "no public pages mention this number" + R)
+        time.sleep(random.randint(3, 6) / 10)
+    res["counts"]["phones"] = len(res["phones"])
+    print("  numbers read: " + str(len(res["phones"])) + " of " + str(len(nums)))
+
+def web_words(a):
+    words = []
+    name = a.get("name", "").strip()
+    city = a.get("city", "").strip()
+    if name != "":
+        words.append('"' + name + '" "' + city + '"' if city else '"' + name + '"')
+        if city != "":
+            words.append('"' + name.split()[0] + " " + city + '"')
+    elif city != "":
+        words.append('"' + city + '"')
+    for w in answer_list(a, "words"):
+        words.append('"' + w + '"')
+    return list(dict.fromkeys(words))[:5]
+
+def step_web(a, res):
+    queries = web_words(a)
+    print("  " + D + "searching for: " + R + C + " * ".join(q.strip('"') for q in queries[:3]) + R)
+    gotn = 0
+    for q in queries:
+        for r in ddg_lookup(q):
+            res["web"].append([r[0], r[1], r[2], q])
+            gotn = gotn + 1
+        time.sleep(random.randint(3, 6) / 10)
+    res["counts"]["web"] = gotn
+    if gotn == 0:
+        print("  " + tag("warn") + " nothing came back")
+    else:
+        print("  " + tag("ok") + " " + str(gotn) + " links found, top ones:")
+        for shown, r in enumerate(res["web"][:6]):
+            print("    " + G + str(shown + 1) + "." + R + " " + W + r[0][:70] + R)
+            print("      " + B + r[1][:90] + R)
+            if r[2] != "":
+                print("      " + D + r[2][:100] + R)
+
+def step_dorks(a, res):
+    base = ""
+    if a.get("name", "").strip() != "":
+        base = a.get("name", "").strip()
+    elif len(res["shapes"]) > 0:
+        base = res["shapes"][0]
+    elif len(answer_list(a, "words")) > 0:
+        base = answer_list(a, "words")[0]
+    if base == "":
+        print("  " + tag("hmm") + " nothing to dork on, skipped")
+        return
+    print("  " + D + "dorks on:" + R + " " + W + base + R)
+    for label, tpl in DORKBITS:
+        query = tpl.replace("{u}", '"' + base + '"')
+        link = "https://www.google.com/search?q=" + qurl(query)
+        res["dorks"].append([label, query, link])
+        print("    " + C + label.ljust(12) + R + " " + B + link[:96] + R)
+    org = a.get("org", "").strip()
+    if org != "":
+        for label, tpl in (("org link", '"' + org + '" ("' + base + '")'), ("org docs", '"' + org + '" (' + base + ') (filetype:pdf OR filetype:doc)')):
+            link = "https://www.google.com/search?q=" + qurl(tpl)
+            res["dorks"].append([label, tpl, link])
+            print("    " + C + label.ljust(12) + R + " " + B + link[:96] + R)
+    fetchn = 0
+    for label, tpl in DORKBITS[:2]:
+        got = ddg_lookup(tpl.replace("{u}", '"' + base + '"'))
+        for r in got:
+            res["web"].append([r[0], r[1], r[2], "dork: " + label])
+            fetchn = fetchn + 1
+        time.sleep(random.randint(3, 6) / 10)
+    res["counts"]["dorks"] = fetchn
+    print("  links fetched from the dorks: " + str(fetchn))
+
+LABFILE = "easy_lab.json"
+
+def lab_load():
+    try:
+        f = open(LABFILE, "r", encoding="utf-8")
         data = json.load(f)
         f.close()
-        return {"name": os.path.basename(path), "data": data, "ok": True, "error": ""}
-    except FileNotFoundError:
-        return {"name": path, "data": None, "ok": False, "error": "file not found"}
-    except PermissionError:
-        return {"name": os.path.basename(path), "data": None, "ok": False, "error": "no permission to open it"}
-    except ValueError:
-        return {"name": os.path.basename(path), "data": None, "ok": False, "error": "not a proper json file"}
-    except Exception as e:
-        return {"name": os.path.basename(path), "data": None, "ok": False, "error": str(e)}
-
-
-def read_all(paths):
-    all_files = []
-    for p in paths:
-        all_files.append(read_one(p))
-    return all_files
-
-
-def note_of(f):
-    if f["ok"] and type(f["data"]) == dict:
-        return CG + "ready, " + str(len(f["data"])) + " keys found" + CX
-    if f["ok"] and type(f["data"]) == list:
-        return CG + "ready, " + str(len(f["data"])) + " items found" + CX
-    if f["ok"]:
-        return CG + "ready, data found" + CX
-    return CYL + "bad file, " + f["error"] + CX
-
-
-def kind_of_osint(data):
-    if type(data) != dict:
-        return "not an osint file, it's just " + type(data).__name__
-    if "items" in data:
-        return "the vault file, it holds every pile"
-    if "user" in data and "found" in data:
-        return "a sweep file, the site hunt for " + str(data.get("user", "?"))
-    if "number" in data:
-        return "a phone file, the check for " + str(data.get("number", "?"))
-    if "addr" in data:
-        return "an email file, the check for " + str(data.get("addr", "?"))
-    if "name" in data and "steps" in data:
-        return "a deep plan file, the plan for " + str(data.get("name", "?"))
-    if "q" in data and "got" in data:
-        return "a web search file, the hunt for \"" + str(data.get("q", "?")) + "\""
-    return "a json file but not an osint one, none of the usual keys in it"
-
-
-def open_lines(files):
-    good = 0
-    for f in files:
-        if f["ok"]:
-            good = good + 1
-    lines = []
-    lines.append(CD + "────────" + CX + " " + CY + CB + "AI MODE" + CX + " " + CD + "────────" + CX)
-    lines.append(CD + "holding " + CX + CG + str(len(files)) + CX + CD + " file(s), " + CX + CG + str(good) + CX + CD + " readable" + CX)
-    lines.append("")
-    lines.append(CW + "the plan:" + CX)
-    num = 1
-    for f in files:
-        lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
-        num = num + 1
-    lines.append("")
-    lines.append(CD + "quick helps: " + CX + CY + "who" + CX + CD + " me, " + CX + CY + "ask <question>" + CX + CD + " anything, " + CX + CY + "stats" + CX + CD + " everything, " + CX + CY + "pilot" + CX + CD + " runs missions, " + CX + CY + "tip" + CX + CD + " for a trick" + CX)
-    lines.append(CD + "easiest start: " + CX + CY + "ask <question>" + CX + CD + " in plain words, then " + CX + CY + "profile" + CX + CD + " for the one-screen read, " + CX + CY + "dossier" + CX + CD + " writes it all to a file" + CX)
-    lines.append(CD + "AI --help shows what i can do. exit leaves." + CX)
-    return lines
-
-
-def help_lines():
-    lines = []
-    lines.append(CY + CB + "[ai]" + CX + " " + CW + "what i can do:" + CX)
-    lines.append("  " + CY + "AI --help" + CX + "          " + CD + "this list" + CX)
-    lines.append("  " + CY + "check --file <n>" + CX + "   " + CD + "says if file number n is an osint file or not" + CX)
-    lines.append("  " + CY + "target -- <name>" + CX + "   " + CD + "scans every json here, keeps only that person's files" + CX)
-    lines.append("  " + CY + "menu" + CX + "               " + CD + "opens the research menu, arrows to move, enter runs" + CX)
-    lines.append("  " + CY + "risk" + CX + "               " + CD + "reads every file and draws the risk graph" + CX)
-    lines.append("  " + CY + "who" + CX + "                " + CD + "who is locked on and the fast facts" + CX)
-    lines.append("  " + CY + "stats" + CX + "              " + CD + "how much data i hold, drawn in bars" + CX)
-    lines.append("  " + CY + "find <word>" + CX + "        " + CD + "search every value in every file for a word" + CX)
-    lines.append("  " + CY + "recent" + CX + "             " + CD + "the newest saved events" + CX)
-    lines.append("  " + CY + "since <date>" + CX + "       " + CD + "events at or after a day, like since 2026-11-25" + CX)
-    lines.append("  " + CY + "files" + CX + "              " + CD + "the file list with numbers" + CX)
-    lines.append("  " + CY + "peek --file <n>" + CX + "    " + CD + "a quick look inside file number n" + CX)
-    lines.append("  " + CY + "compare --file <n> --file <m>" + CX + CD + "  what two files share" + CX)
-    lines.append("  " + CY + "bad" + CX + "               " + CD + "files that can't be read and why" + CX)
-    lines.append("  " + CY + "dups" + CX + "              " + CD + "json files holding the exact same data" + CX)
-    lines.append("  " + CY + "clear" + CX + "              " + CD + "drop the target lock, go back to every file" + CX)
-    lines.append("  " + CY + "tip" + CX + "               " + CD + "one small trick to make life easier" + CX)
-    lines.append("  " + CY + "brain" + CX + "             " + CD + "reopens the 7 questions after an auto research" + CX)
-    lines.append("  " + CY + "pilot" + CX + "             " + CD + "tell it a mission, it plans and runs it step by step" + CX)
-    lines.append("  " + CY + "ask <question>" + CX + "      " + CD + "ask in plain words, i answer from the data" + CX)
-    lines.append("  " + CY + "insight" + CX + "            " + CD + "what the data means, not just what it says" + CX)
-    lines.append("  " + CY + "trust" + CX + "              " + CD + "grades every fact by how many files back it" + CX)
-    lines.append("  " + CY + "link <a> <b>" + CX + "       " + CD + "traces how two things connect" + CX)
-    lines.append("  " + CY + "plan" + CX + "              " + CD + "the exact next commands, ready to paste" + CX)
-    lines.append("  " + CY + "dossier" + CX + "           " + CD + "writes the whole picture to dossier_<name>.txt" + CX)
-    lines.append("  " + CY + "alias <name>" + CX + "       " + CD + "forges username shapes, marks the confirmed ones" + CX)
-    lines.append("  " + CY + "explain <thing>" + CX + "     " + CD + "what a command is for and when to use it" + CX)
-    lines.append("  " + CY + "exit" + CX + "               " + CD + "leave ai mode, back to the terminal" + CX)
-    return lines
-
-
-def check_lines(text, files):
-    bits = text.split()
-    raw = ""
-    i = 0
-    while i < len(bits):
-        if bits[i] == "--file" and i + 1 < len(bits):
-            raw = bits[i + 1]
-        i = i + 1
-    if raw == "":
-        return [CD + "[check]" + CX + " " + CYL + "no file number in there. like: " + CX + CY + "check --file 2" + CX]
-    digits = ""
-    for ch in raw:
-        if ch.isdigit():
-            digits = digits + ch
-    if digits == "":
-        return [CD + "[check]" + CX + " " + CYL + "that's not a number. like: " + CX + CY + "check --file 2" + CX]
-    n = int(digits)
-    if n < 1 or n > len(files):
-        return [CD + "[check]" + CX + " " + CYL + "no file " + str(n) + " in here, i only hold " + CX + CY + str(len(files)) + CX]
-    f = files[n - 1]
-    if not f["ok"]:
-        return [CD + "[check]" + CX + " " + CY + f["name"] + CX + " " + CYL + "can't even be read, " + f["error"] + CX]
-    return [CD + "[check]" + CX + " " + CY + f["name"] + CX + " is " + CG + kind_of_osint(f["data"]) + CX]
-
-
-def bar_of(pts, maxpts):
-    filled = 0
-    if maxpts > 0:
-        filled = int(round(20 * pts / maxpts))
-    if filled > 20:
-        filled = 20
-    ratio = 0
-    if maxpts > 0:
-        ratio = pts / maxpts
-    col = CG
-    if ratio >= 0.66:
-        col = CRD
-    elif ratio >= 0.34:
-        col = CYL
-    return "[" + col + ("#" * filled) + CX + CD + ("." * (20 - filled)) + CX + "]"
-
-
-def bar_num(n, biggest, width):
-    filled = 0
-    if biggest > 0:
-        filled = int(round(width * n / biggest))
-    if filled > width:
-        filled = width
-    col = CG
-    if biggest > 0 and n >= biggest * 0.66:
-        col = CRD
-    elif biggest > 0 and n >= biggest * 0.34:
-        col = CYL
-    return "[" + col + ("#" * filled) + CX + CD + ("." * (width - filled)) + CX + "]"
-
-
-def hr():
-    return CD + "────────────────────────────────────────" + CX
-
-
-def section(title):
-    return CD + "── " + CX + CW + title + CX + CD + " ──" + CX
-
-
-def risk_rows(files):
-    site_hits = 0
-    links = 0
-    dorks = 0
-    emails = 0
-    burner = False
-    phones = 0
-    handles = []
-    users = []
-    for f in files:
-        if not f["ok"] or type(f["data"]) != dict:
-            continue
-        d = f["data"]
-        if "items" in d and type(d["items"]) == dict:
-            piles = d["items"]
-            if "sweeps" in piles:
-                for p in piles["sweeps"]:
-                    site_hits = site_hits + len(p.get("found", []))
-                    if p.get("user") not in users:
-                        users.append(p.get("user"))
-            if "emails" in piles:
-                emails = emails + len(piles["emails"])
-            if "phones" in piles:
-                phones = phones + len(piles["phones"])
-            if "dorks" in piles:
-                dorks = dorks + len(piles["dorks"])
-            if "plans" in piles:
-                for p in piles["plans"]:
-                    links = links + len(p.get("links", []))
-        if "user" in d and "found" in d:
-            site_hits = site_hits + len(d.get("found", []))
-            if d.get("user") not in users:
-                users.append(d.get("user"))
-        if "number" in d:
-            phones = phones + 1
-        if "addr" in d:
-            emails = emails + 1
-            if "burner" in str(d.get("domkind", "")).lower():
-                burner = True
-        if "name" in d and "steps" in d:
-            links = links + len(d.get("links", []))
-            site_hits = site_hits + len(d.get("site_hits", []))
-            for s in d.get("shapes", []):
-                handles.append(str(s))
-        if "q" in d and "got" in d:
-            links = links + len(d.get("got", []))
-    uniq_handles = []
-    for h in handles:
-        if h not in uniq_handles:
-            uniq_handles.append(h)
-    uniq_users = []
-    for u in users:
-        if u not in uniq_users:
-            uniq_users.append(u)
-    rows = []
-    p1 = site_hits * 5
-    if p1 > 30:
-        p1 = 30
-    rows.append(["site footprint", p1, 30, str(site_hits) + " sites where the name answered"])
-    p2 = 0
-    if emails > 0:
-        p2 = 6
-        if burner:
-            p2 = 10
-    why2 = str(emails) + " email(s) on record"
-    if burner:
-        why2 = why2 + ", burner on top"
-    rows.append(["email exposure", p2, 10, why2])
-    p3 = 0
-    if phones > 0:
-        p3 = 10
-    rows.append(["phone exposure", p3, 10, str(phones) + " phone check(s) on record"])
-    p4 = links * 2
-    if p4 > 25:
-        p4 = 25
-    rows.append(["web chatter", p4, 25, str(links) + " links pointing back"])
-    p5 = dorks * 3
-    if p5 > 15:
-        p5 = 15
-    rows.append(["dork surface", p5, 15, str(dorks) + " dork hits saved"])
-    p6 = len(uniq_handles) + len(uniq_users)
-    if p6 > 10:
-        p6 = 10
-    why6 = str(len(uniq_handles)) + " shapes, " + str(len(uniq_users)) + " name(s) chased"
-    rows.append(["identity spread", p6, 10, why6])
-    total = 0
-    for r in rows:
-        total = total + r[1]
-    return rows, total
-
-
-def risk_lines(files):
-    rows, total = risk_rows(files)
-    if total == 0:
-        return [CD + "[risk]" + CX + " " + CYL + "nothing readable to score. feed me some osint files first" + CX]
-    if total >= 80:
-        verdict = CRD + CB + "very high, most of this person is an open book" + CX
-    elif total >= 50:
-        verdict = CRD + "high, a lot of them is findable with plain searching" + CX
-    elif total >= 20:
-        verdict = CYL + "medium, some doors are open but not all" + CX
-    else:
-        verdict = CG + "low, only little bits stick out" + CX
-    lines = []
-    lines.append(CD + "[risk]" + CX + " " + CW + "the risk graph, built from every file i'm holding:" + CX)
-    lines.append("")
-    for r in rows:
-        lines.append("  " + CW + r[0].ljust(16) + CX + bar_of(r[1], r[2]) + " " + CD + str(r[1]).rjust(2) + "/" + str(r[2]) + CX + "  " + CD + r[3] + CX)
-    lines.append("")
-    lines.append("  " + CW + "overall".ljust(16) + CX + bar_of(total, 100) + " " + CD + str(total) + "/100" + CX)
-    lines.append("")
-    lines.append(CD + "[risk] verdict: " + CX + verdict)
-    return lines
-
-
-def parse_name(text):
-    bits = text.split()
-    bits = bits[1:]
-    name_bits = []
-    for b in bits:
-        if b != "--":
-            name_bits.append(b)
-    return " ".join(name_bits).strip()
-
-
-def known_names(files):
-    names = []
-    for f in files:
-        if f["ok"] and type(f["data"]) == dict:
-            u = f["data"].get("user")
-            n = f["data"].get("name")
-            for v in (u, n):
-                if v and str(v) not in names:
-                    names.append(str(v))
-    return names
-
-
-def folder_names():
-    paths = []
-    for root, dirs, names in os.walk("."):
-        dirs[:] = [d for d in dirs if d != "__pycache__"]
-        for f in names:
-            if f.endswith(".json"):
-                paths.append(os.path.join(root, f))
-    paths.sort()
-    boxes = []
-    for p in paths:
-        boxes.append(read_one(p))
-    return known_names(boxes)
-
-
-def find_name_paths(name):
-    want = name.strip().lower().replace(" ", "_")
-    if want == "":
+        return data if isinstance(data, list) else []
+    except:
         return []
-    paths = []
-    for root, dirs, names in os.walk("."):
-        dirs[:] = [d for d in dirs if d != "__pycache__"]
-        for f in names:
-            if f.endswith(".json"):
-                paths.append(os.path.join(root, f))
-    paths.sort()
-    picked = []
-    for path in paths:
-        stem = os.path.basename(path)[:-5].lower()
-        if stem.startswith("research_"):
-            continue
-        box = read_one(path)
-        hit = False
-        if want in stem:
-            hit = True
-        if box["ok"] and type(box["data"]) == dict:
-            who1 = str(box["data"].get("user", "")).lower().replace(" ", "_")
-            who2 = str(box["data"].get("name", "")).lower().replace(" ", "_")
-            if who1 == want or who2 == want:
-                hit = True
-            if who1 != "" and want in who1:
-                hit = True
-            if who2 != "" and want in who2:
-                hit = True
-        if hit:
-            picked.append(path)
-    return picked
 
-
-def find_name_files(name):
-    picked = []
-    for path in find_name_paths(name):
-        picked.append(read_one(path))
-    return picked
-
-
-def target_lines(name, files):
-    lines = []
-    if name == "":
-        lines.append(CD + "[target]" + CX + " " + CYL + "tell me who to lock onto. like: " + CX + CY + "target -- bob" + CX)
-        names = known_names(files)
-        if len(names) > 0:
-            lines.append(CD + "names in the files i hold: " + CX + CY + ", ".join(names) + CX)
-        return lines
-    found = find_name_files(name)
-    if len(found) == 0:
-        lines.append(CD + "[target]" + CX + " " + CYL + "no files for " + CX + CY + name + CYL + " in this folder" + CX)
-        names = folder_names()
-        if len(names) > 0:
-            lines.append(CD + "but i can see these names: " + CX + CY + ", ".join(names) + CX)
-        return lines
-    lines.append(CD + "[target]" + CX + " locked onto " + CY + CB + name + CX + CD + ", holding " + CX + CG + str(len(found)) + CX + CD + " file(s) now:" + CX)
-    num = 1
-    for f in found:
-        lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
-        num = num + 1
-    lines.append(CD + "the rest is out of the way. " + CY + "risk" + CX + CD + " and " + CY + "check --file" + CX + CD + " now run on these only" + CX)
-    return lines
-
-
-TIPS = [
-    "target -- <name> first, everything else gets sharper after that.",
-    "find <word> digs through every value in every file, even the nested ones.",
-    "dups shows json files holding the exact same data, so you can drop one.",
-    "bad lists the files that can't be read and tells you why they broke.",
-    "recent shows the newest saved events without building the full timeline.",
-    "auto research builds its own plan, runs it all and tidies the folder.",
-    "shape forge guesses usernames from a real name and marks the confirmed ones.",
-    "stats is the fastest way to see how much data you actually have.",
-    "peek --file 2 opens file 2 without leaving the prompt.",
-    "since 2026-11-25 shows everything that happened after that day.",
-    "clear drops the target lock and goes back to every file.",
-    "the menu runs on arrow keys, enter to run, q to leave, any time.",
-    "pilot is the do-it-for-me mode: say the mission once, it plans and runs it.",
-    "ask <question> answers in plain words - no command to memorize.",
-    "insight tells you what the data means, trust tells you which facts hold up.",
-    "plan writes the exact next terminal commands, ready to paste.",
-    "dossier writes everything to one txt - the fastest way to hand findings over.",
-]
-
-
-def who_lines(name, files):
-    lines = []
-    lines.append(section("who"))
-    if name == "":
-        lines.append("  " + CD + "no target locked right now" + CX)
-        lines.append("  " + CD + "like: " + CX + CY + "target -- bob" + CX)
-        g = guess_target(files)
-        if g != "":
-            lines.append("  " + CD + "but the data keeps pointing at " + CX + CY + g + CX + CD + " - lock it with: " + CX + "target -- " + g + CX)
-    else:
-        lines.append("  " + CD + "locked onto: " + CX + CY + CB + name + CX)
-    good = 0
-    for f in files:
-        if f["ok"]:
-            good = good + 1
-    lines.append("  " + CD + "holding " + CX + CG + str(len(files)) + CX + CD + " file(s), " + CX + CG + str(good) + CX + CD + " readable" + CX)
-    names = []
-    users = []
-    emails = []
-    phones = []
-    for fname, d in all_data(files):
-        uniq_add(names, d.get("name"))
-        uniq_add(users, d.get("user"))
-        uniq_add(emails, d.get("addr"))
-        uniq_add(phones, d.get("number"))
-    if len(names) > 0:
-        lines.append("  " + CD + "name(s): " + CX + CG + ", ".join(names) + CX)
-    if len(users) > 0:
-        lines.append("  " + CD + "username(s): " + CX + CG + ", ".join(users) + CX)
-    if len(emails) > 0:
-        lines.append("  " + CD + "email(s): " + CX + CG + ", ".join(emails) + CX)
-    if len(phones) > 0:
-        lines.append("  " + CD + "phone(s): " + CX + CG + ", ".join(phones) + CX)
-    if name != "":
-        lines.append("  " + CD + "menu runs the deep research, " + CX + CY + "risk" + CX + CD + " scores the exposure, " + CX + CY + "clear" + CX + CD + " drops the lock" + CX)
-    return lines
-
-
-def stats_lines(files):
-    good = 0
-    bad = 0
-    emails = 0
-    phones = 0
-    sites = 0
-    links = 0
-    shapes = 0
-    users = []
-    for f in files:
-        if not f["ok"]:
-            bad = bad + 1
-            continue
-        if type(f["data"]) != dict:
-            continue
-        good = good + 1
-        d = f["data"]
-        if d.get("addr"):
-            emails = emails + 1
-        if d.get("number"):
-            phones = phones + 1
-        sites = sites + len(d.get("found", [])) + len(d.get("site_hits", []))
-        links = links + len(d.get("links", [])) + len(d.get("got", []))
-        shapes = shapes + len(d.get("shapes", []))
-        uniq_add(users, d.get("user"))
-        if "items" in d and type(d["items"]) == dict:
-            piles = d["items"]
-            for p in piles.get("sweeps", []):
-                sites = sites + len(p.get("found", []))
-                uniq_add(users, p.get("user"))
-            emails = emails + len(piles.get("emails", []))
-            phones = phones + len(piles.get("phones", []))
-            for p in piles.get("plans", []):
-                links = links + len(p.get("links", []))
-    events = len(collect_events(files))
-    lines = []
-    lines.append(section("stats"))
-    lines.append("  " + CD + "files: " + CX + CG + str(good) + CX + CD + " good, " + CX + CYL + str(bad) + CX + CD + " broken" + CX)
-    rows = [["emails", emails, 10], ["phones", phones, 10], ["sites", sites, 20], ["links", links, 20], ["events", events, 20], ["shapes", shapes, 10], ["users", len(users), 10]]
-    biggest = 1
-    for r in rows:
-        if r[1] > biggest:
-            biggest = r[1]
-    for r in rows:
-        lines.append("  " + CD + r[0].ljust(8) + CX + bar_num(r[1], biggest, 14) + " " + CY + str(r[1]) + CX)
-    total = emails + phones + sites + links + events + shapes + len(users)
-    lines.append("  " + CD + "all together: " + CX + CG + CB + str(total) + CX + CD + " bit(s) of data" + CX)
-    return lines
-
-
-def find_lines(word, files):
-    lines = []
-    lines.append(section("find"))
-    w = word.strip().lower()
-    if w == "":
-        lines.append("  " + CD + "tell me the word. like: " + CX + CY + "find github" + CX)
-        return lines
-    lines.append("  " + CD + "searching every value for \"" + CX + CY + word.strip() + CX + CD + "\":" + CX)
-    total = 0
-    hit_files = 0
-    for fname, d in all_data(files):
-        found = 0
-        samples = []
-        if w in fname.lower():
-            found = found + 1
-        for s in all_texts(d):
-            if w in s.lower():
-                found = found + 1
-                if len(samples) < 3:
-                    samples.append(s)
-        if found > 0:
-            hit_files = hit_files + 1
-            total = total + found
-            lines.append("  " + CY + fname + CX + " " + bar_num(found, 20, 10) + " " + CG + str(found) + " hit(s)" + CX)
-            for s in samples:
-                show = s
-                if len(show) > 60:
-                    show = show[:60] + "..."
-                lines.append("      " + CD + "- " + CX + CW + show + CX)
-    if total == 0:
-        lines.append("  " + CYL + "nothing found, that word is in no file i hold" + CX)
-    else:
-        lines.append("  " + CD + "done: " + CX + CG + str(total) + CX + CD + " hit(s) across " + CX + CY + str(hit_files) + CX + CD + " file(s)" + CX)
-    return lines
-
-
-def recent_lines(files):
-    events = collect_events(files)
-    lines = []
-    lines.append(section("recent"))
-    if len(events) == 0:
-        lines.append("  " + CD + "no events with times in these files" + CX)
-        return lines
-    lines.append("  " + CD + "the newest things on record:" + CX)
-    last = events[-5:]
-    last.reverse()
-    for e in last:
-        lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
-    busiest = ""
-    bignum = 0
-    days = {}
-    for e in events:
-        day = e[0][:10]
-        days[day] = days.get(day, 0) + 1
-    for day in days:
-        if days[day] > bignum:
-            bignum = days[day]
-            busiest = day
-    if busiest != "":
-        lines.append("  " + CD + "busiest day was " + CX + CY + busiest + CX + CD + " with " + CX + CY + str(bignum) + CX + CD + " event(s)" + CX)
-    lines.append("  " + CD + "the full order lives in the " + CX + CY + "menu" + CX + CD + " (timeline)" + CX)
-    return lines
-
-
-def since_lines(word, files):
-    lines = []
-    lines.append(section("since"))
-    w = word.strip()
-    if w == "":
-        lines.append("  " + CD + "like: " + CX + CY + "since 2026-11-25" + CX)
-        return lines
-    events = collect_events(files)
-    picked = []
-    for e in events:
-        if e[0] >= w:
-            picked.append(e)
-    if len(picked) == 0:
-        lines.append("  " + CD + "no events at or after " + CX + CY + w + CX)
-        return lines
-    for e in picked:
-        lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
-    lines.append("  " + CD + str(len(picked)) + " event(s) at or after " + CX + CY + w + CX)
-    return lines
-
-
-def files_lines(files):
-    lines = []
-    lines.append(section("files"))
-    if len(files) == 0:
-        lines.append("  " + CD + "holding nothing at all" + CX)
-        return lines
-    num = 1
-    for f in files:
-        lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
-        num = num + 1
-    lines.append("  " + CD + "check --file <n> or peek --file <n> read number n" + CX)
-    return lines
-
-
-def peek_lines(text, files):
-    lines = []
-    lines.append(section("peek"))
-    bits = text.split()
-    raw = ""
-    i = 0
-    while i < len(bits):
-        if bits[i] == "--file" and i + 1 < len(bits):
-            raw = bits[i + 1]
-        i = i + 1
-    if raw == "":
-        lines.append("  " + CD + "like: " + CX + CY + "peek --file 2" + CX)
-        return lines
-    digits = ""
-    for ch in raw:
-        if ch.isdigit():
-            digits = digits + ch
-    if digits == "":
-        lines.append("  " + CD + "that's not a number. like: " + CX + CY + "peek --file 2" + CX)
-        return lines
-    n = int(digits)
-    if n < 1 or n > len(files):
-        lines.append("  " + CD + "no file " + str(n) + " here, i hold " + CX + CY + str(len(files)) + CX)
-        return lines
-    f = files[n - 1]
-    if not f["ok"]:
-        lines.append("  " + CYL + f["name"] + " can't be read, " + f["error"] + CX)
-        return lines
-    d = f["data"]
-    lines.append("  " + CY + f["name"] + CX + CD + " top level looks like:" + CX)
-    if type(d) == dict:
-        for k in d:
-            v = d[k]
-            if type(v) == dict:
-                lines.append("    " + CW + k + CX + CD + " -> a pile with " + str(len(v)) + " key(s)" + CX)
-            elif type(v) == list:
-                lines.append("    " + CW + k + CX + CD + " -> a list with " + str(len(v)) + " item(s)" + CX)
-            else:
-                show = str(v)
-                if len(show) > 50:
-                    show = show[:50] + "..."
-                lines.append("    " + CW + k + CX + CD + " -> " + CX + CG + show + CX)
-    elif type(d) == list:
-        lines.append("    " + CD + "a list with " + str(len(d)) + " item(s)" + CX)
-        for v in d[:5]:
-            show = json.dumps(v)
-            if len(show) > 60:
-                show = show[:60] + "..."
-            lines.append("      " + CD + "- " + CX + CG + show + CX)
-    else:
-        lines.append("    " + CD + "just a " + type(d).__name__ + " value" + CX)
-    return lines
-
-
-def compare_lines(text, files):
-    lines = []
-    lines.append(section("compare"))
-    bits = text.split()
-    nums = []
-    for b in bits:
-        if b == "--file":
-            continue
-        digits = ""
-        for ch in b:
-            if ch.isdigit():
-                digits = digits + ch
-        if digits != "":
-            nums.append(int(digits))
-    if len(nums) < 2:
-        lines.append("  " + CD + "like: " + CX + CY + "compare --file 1 --file 3" + CX)
-        return lines
-    a = nums[0]
-    b = nums[1]
-    if a < 1 or a > len(files) or b < 1 or b > len(files):
-        lines.append("  " + CD + "i only hold " + CX + CY + str(len(files)) + CX + CD + " file(s)" + CX)
-        return lines
-    fa = files[a - 1]
-    fb = files[b - 1]
-    if not fa["ok"] or not fb["ok"]:
-        lines.append("  " + CYL + "one of them can't even be read" + CX)
-        return lines
-    lines.append("  " + CY + fa["name"] + CX + CD + "  vs  " + CX + CY + fb["name"] + CX)
-    ma = collect_marks([fa])
-    mb = collect_marks([fb])
-    shared = []
-    for key in ma:
-        if key in mb:
-            shared.append(key)
-    if len(shared) == 0:
-        lines.append("  " + CYL + "no shared identifiers, these two look unrelated" + CX)
-    else:
-        for key in shared:
-            kk = key.split(":", 1)
-            lines.append("  " + CG + kk[1] + CX + CD + " (" + kk[0] + ") is in both files" + CX)
-    onlya = []
-    for k in fa["data"]:
-        if k not in fb["data"]:
-            onlya.append(k)
-    onlyb = []
-    for k in fb["data"]:
-        if k not in fa["data"]:
-            onlyb.append(k)
-    a_txt = ", ".join(onlya)
-    if len(onlya) == 0:
-        a_txt = "none"
-    b_txt = ", ".join(onlyb)
-    if len(onlyb) == 0:
-        b_txt = "none"
-    lines.append("  " + CD + "keys only in the first: " + CX + CY + a_txt + CX)
-    lines.append("  " + CD + "keys only in the second: " + CX + CY + b_txt + CX)
-    if len(shared) > 0:
-        lines.append("  " + CD + "verdict: " + CX + CG + "same person shows up in both" + CX)
-    return lines
-
-
-def bad_lines(files):
-    lines = []
-    lines.append(section("broken files"))
-    bads = []
-    for f in files:
-        if not f["ok"]:
-            bads.append(f)
-    if len(bads) == 0:
-        lines.append("  " + CG + "none, every file i hold reads fine" + CX)
-        return lines
-    for f in bads:
-        lines.append("  " + CYL + f["name"] + CX + CD + " -> " + f["error"] + CX)
-        if f["error"] == "not a proper json file":
-            lines.append("      " + CD + "fix hint: a missing } or an extra , usually breaks it" + CX)
-        if f["error"] == "file not found":
-            lines.append("      " + CD + "fix hint: it moved or got renamed, clear re-scans everything" + CX)
-    lines.append("  " + CD + str(len(bads)) + " broken of " + str(len(files)) + CX)
-    return lines
-
-
-def dups_lines(files):
-    lines = []
-    lines.append(section("duplicates"))
-    seen = {}
-    groups = {}
-    for f in files:
-        if not f["ok"]:
-            continue
-        key = json.dumps(f["data"], sort_keys=True)
-        if key not in seen:
-            seen[key] = f["name"]
-        else:
-            if key not in groups:
-                groups[key] = [seen[key]]
-            groups[key].append(f["name"])
-    if len(groups) == 0:
-        lines.append("  " + CG + "no duplicate files, everything i hold is unique" + CX)
-        return lines
-    for key in groups:
-        lines.append("  " + CYL + "same data in: " + CX + CY + ", ".join(groups[key]) + CX)
-    lines.append("  " + CD + "you can delete all but one in each group" + CX)
-    return lines
-
-
-def tip_lines():
-    sec = time.strftime("%S")
-    i = int(sec) % len(TIPS)
-    return [CD + "[tip] " + CX + CY + TIPS[i] + CX]
-
-
-MENU_ROWS = [
-    ["identity builder", "pulls every name, username, email and phone into one profile"],
-    ["site map", "every site and platform where the person shows up"],
-    ["timeline", "sorts all the saved events by time"],
-    ["link digger", "digs out every link and which domains they point at"],
-    ["cross match", "finds the same person repeated across files"],
-    ["connection map", "draws which files tie together through shared identifiers"],
-    ["deep scan", "walks every value in every file, pulls emails, phones, urls and dates"],
-    ["shape forge", "forges name shapes and marks the ones already confirmed in the files"],
-    ["auto research", "builds its own plan, runs everything, arranges the folder"],
-]
-
-
-def draw_menu(name, sel):
-    who = name if name != "" else "no target yet"
-    print(CD + "────────" + CX + " " + CY + CB + "RESEARCH MENU" + CX + " " + CD + "────────" + CX)
-    print(CD + "target: " + CX + CY + who + CX + CD + "  * arrows move * enter runs * q leaves" + CX)
-    i = 0
-    for row in MENU_ROWS:
-        num = str(i + 1)
-        if i == sel:
-            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "- " + row[1] + CX)
-        else:
-            print(" " + CD + "  " + num + ". " + row[0] + " - " + row[1] + CX)
-        i = i + 1
-
-
-def erase_menu():
-    print("\033[" + str(len(MENU_ROWS) + 2) + "A\033[J", end="")
-
-
-def read_key():
+def lab_save(rec):
+    lab = [x for x in lab_load() if x.get("target") != rec.get("target")]
+    lab.append(rec)
     try:
-        import msvcrt
-        ch = msvcrt.getwch()
-        if ch in ("\r", "\n"):
-            return "enter"
-        if ch == "\x03":
-            return "quit"
-        if ch == "\x1b":
-            return "quit"
-        if ch in ("\x00", "\xe0"):
-            ch2 = msvcrt.getwch()
-            if ch2 == "H":
-                return "up"
-            if ch2 == "P":
-                return "down"
-            return "other"
-        return ch
-    except ImportError:
-        pass
-    try:
-        import termios
-        import tty
-        old = termios.tcgetattr(0)
-        tty.setraw(0)
-        try:
-            ch = sys.stdin.read(1)
-            if ch == "\x1b":
-                import select
-                wait = select.select([sys.stdin], [], [], 0.05)
-                if len(wait[0]) == 0:
-                    return "quit"
-                ch2 = sys.stdin.read(1)
-                if ch2 == "[":
-                    ch3 = sys.stdin.read(1)
-                    if ch3 == "A":
-                        return "up"
-                    if ch3 == "B":
-                        return "down"
-                    return "other"
-                return "other"
-            if ch in ("\r", "\n"):
-                return "enter"
-            if ch == "\x03":
-                return "quit"
-            return ch
-        finally:
-            termios.tcsetattr(0, termios.TCSADRAIN, old)
-    except Exception:
-        pass
-    line = sys.stdin.readline().strip()
-    if line == "":
-        return "quit"
-    return line
-
-
-def run_menu(name):
-    sel = 0
-    while True:
-        draw_menu(name, sel)
-        key = read_key()
-        if key == "up":
-            erase_menu()
-            sel = (sel - 1) % len(MENU_ROWS)
-            continue
-        if key == "down":
-            erase_menu()
-            sel = (sel + 1) % len(MENU_ROWS)
-            continue
-        if key in ("quit", "q", "Q", "exit", "back", "leave"):
-            erase_menu()
-            return None
-        if key == "enter":
-            return sel + 1
-        if key in ("1", "2", "3", "4", "5", "6", "7", "8", "9"):
-            return int(key)
-        erase_menu()
-
-
-def all_data(files):
-    dicts = []
-    for f in files:
-        if f["ok"] and type(f["data"]) == dict:
-            dicts.append((f["name"], f["data"]))
-    return dicts
-
-
-def uniq_add(pile, val):
-    if val and str(val) not in pile:
-        pile.append(str(val))
-
-
-def word_in(needle, hay):
-    n = str(needle).strip().lower()
-    h = str(hay).lower()
-    if n == "":
-        return False
-    if "@" in n or "." in n or n.isdigit():
-        return n in h
-    try:
-        if re.search(r"(?<![a-z0-9_])" + re.escape(n) + r"(?![a-z0-9_])", h):
-            return True
-        return False
-    except Exception:
-        return n in h
-
-
-def guess_target(files):
-    counts = {}
-    for fname, d in all_data(files):
-        for key in ("name", "user"):
-            v = d.get(key)
-            if v and str(v).strip() != "":
-                s = str(v).strip()
-                counts[s] = counts.get(s, 0) + 1
-    best = ""
-    big = 0
-    for s in counts:
-        if counts[s] > big:
-            big = counts[s]
-            best = s
-    return best
-
-
-def who_of(name, files, fallback="unknown"):
-    if name and str(name).strip() != "":
-        return str(name).strip()
-    g = guess_target(files)
-    if g != "":
-        return g
-    return fallback
-
-
-def alg_identity(files):
-    users = []
-    names = []
-    emails = []
-    phones = []
-    shapes = []
-    ips = []
-    countries = []
-    burners = []
-    nfiles = 0
-    for fname, d in all_data(files):
-        nfiles = nfiles + 1
-        if "items" in d and type(d["items"]) == dict:
-            piles = d["items"]
-            for p in piles.get("sweeps", []):
-                uniq_add(users, p.get("user"))
-            for p in piles.get("phones", []):
-                uniq_add(phones, p.get("number"))
-                uniq_add(countries, p.get("country"))
-            for p in piles.get("emails", []):
-                uniq_add(emails, p.get("addr"))
-                if "burner" in str(p.get("domkind", "")).lower():
-                    uniq_add(burners, p.get("addr"))
-            for p in piles.get("ips", []):
-                if type(p) == dict:
-                    uniq_add(ips, p.get("ip"))
-                elif type(p) == list and len(p) > 0:
-                    uniq_add(ips, p[0])
-        uniq_add(users, d.get("user"))
-        uniq_add(names, d.get("name"))
-        uniq_add(emails, d.get("addr"))
-        uniq_add(phones, d.get("number"))
-        uniq_add(countries, d.get("country"))
-        if "burner" in str(d.get("domkind", "")).lower():
-            uniq_add(burners, d.get("addr"))
-        for s in d.get("shapes", []):
-            uniq_add(shapes, s)
-        for s in all_texts(d):
-            if "@" in s and "." in s and " " not in s and len(s) > 5:
-                uniq_add(emails, s)
-            else:
-                digs = ""
-                only_num = True
-                for ch in s:
-                    if ch.isdigit():
-                        digs = digs + ch
-                    elif ch not in "+()- .":
-                        only_num = False
-                if only_num and len(digs) >= 10 and len(digs) <= 15:
-                    uniq_add(phones, s.strip())
-    lines = []
-    lines.append(section("identity builder"))
-    if len(names) == 0:
-        lines.append("  " + CD + "name(s): none on record" + CX)
-    else:
-        lines.append("  " + CD + "name(s): " + CX + CG + ", ".join(names) + CX)
-    if len(users) == 0:
-        lines.append("  " + CD + "username(s): none on record" + CX)
-    else:
-        lines.append("  " + CD + "username(s): " + CX + CG + ", ".join(users) + CX)
-    if len(emails) == 0:
-        lines.append("  " + CD + "email(s): none on record" + CX)
-    else:
-        lines.append("  " + CD + "email(s): " + CX + CG + ", ".join(emails) + CX)
-    if len(phones) == 0:
-        lines.append("  " + CD + "phone(s): none on record" + CX)
-    else:
-        lines.append("  " + CD + "phone(s): " + CX + CG + ", ".join(phones) + CX)
-    if len(countries) > 0:
-        lines.append("  " + CD + "country/countries: " + CX + CY + ", ".join(countries) + CX)
-    if len(ips) > 0:
-        lines.append("  " + CD + "ip(s) seen: " + CX + CY + ", ".join(ips) + CX)
-    if len(shapes) == 0:
-        lines.append("  " + CD + "alias shapes: none" + CX)
-    else:
-        lines.append("  " + CD + "alias shapes: " + CX + CY + ", ".join(shapes) + CX)
-    lines.append("  " + CD + "how much identity data:" + CX)
-    lines.append("    " + CD + "names    " + CX + bar_num(len(names), 5, 12) + " " + CY + str(len(names)) + CX)
-    lines.append("    " + CD + "shapes   " + CX + bar_num(len(shapes), 10, 12) + " " + CY + str(len(shapes)) + CX)
-    lines.append("    " + CD + "emails   " + CX + bar_num(len(emails), 5, 12) + " " + CY + str(len(emails)) + CX)
-    lines.append("    " + CD + "phones   " + CX + bar_num(len(phones), 5, 12) + " " + CY + str(len(phones)) + CX)
-    lines.append("    " + CD + "ips      " + CX + bar_num(len(ips), 5, 12) + " " + CY + str(len(ips)) + CX)
-    if len(burners) > 0:
-        lines.append("  " + CRD + "careful: " + ", ".join(burners) + " look(s) like burner mail" + CX)
-    lines.append("  " + CD + "built from " + str(nfiles) + " file(s)" + CX)
-    findings = {"names": names, "users": users, "emails": emails, "phones": phones, "shapes": shapes, "ips": ips, "countries": countries, "burners": burners}
-    return "identity builder", findings, lines
-
-
-def alg_sites(files):
-    sites = {}
-    status = {}
-    odd = 0
-    for fname, d in all_data(files):
-        if "items" in d and type(d["items"]) == dict:
-            for p in d["items"].get("sweeps", []):
-                for r in p.get("found", []):
-                    if type(r) == list and len(r) > 0:
-                        s = str(r[0])
-                        sites[s] = sites.get(s, 0) + 1
-                        if len(r) > 2:
-                            if s not in status:
-                                status[s] = []
-                            status[s].append(str(r[2]))
-                odd = odd + len(p.get("odd", []))
-        for r in d.get("found", []):
-            if type(r) == list and len(r) > 0:
-                s = str(r[0])
-                sites[s] = sites.get(s, 0) + 1
-                if len(r) > 2:
-                    if s not in status:
-                        status[s] = []
-                    status[s].append(str(r[2]))
-        for r in d.get("site_hits", []):
-            if type(r) == list and len(r) > 0:
-                s = str(r[0])
-                sites[s] = sites.get(s, 0) + 1
-        if "odd" in d:
-            odd = odd + len(d.get("odd", []))
-    lines = []
-    lines.append(section("site map"))
-    if len(sites) == 0:
-        lines.append("  " + CD + "no site hits in these files" + CX)
-    else:
-        biggest = 0
-        for s in sites:
-            if sites[s] > biggest:
-                biggest = sites[s]
-        for s in sites:
-            mark = ""
-            if s in status and "200" in status[s]:
-                mark = " " + CG + "(confirmed, 200 ok)" + CX
-            elif s in status:
-                mark = " " + CYL + "(status " + status[s][0] + ")" + CX
-            lines.append("  " + CY + s.ljust(14) + CX + bar_num(sites[s], biggest, 12) + " " + CD + str(sites[s]) + " hit(s)" + CX + mark)
-        lines.append("  " + CD + str(len(sites)) + " site(s) total, " + CX + CYL + str(odd) + " odd thing(s) noticed" + CX)
-    findings = {"sites": sites, "status": status, "odd": odd}
-    return "site map", findings, lines
-
-
-def collect_events(files):
-    events = []
-    for fname, d in all_data(files):
-        if "items" in d and type(d["items"]) == dict:
-            piles = d["items"]
-            for p in piles.get("sweeps", []):
-                events.append([str(p.get("when") or "unknown time"), "sweep of " + str(p.get("user", "?"))])
-            for p in piles.get("phones", []):
-                events.append([str(p.get("when") or "unknown time"), "phone check of " + str(p.get("number", "?"))])
-            for p in piles.get("emails", []):
-                events.append([str(p.get("when") or "unknown time"), "email check of " + str(p.get("addr", "?"))])
-            for p in piles.get("plans", []):
-                events.append([str(p.get("when") or "unknown time"), "deep plan for " + str(p.get("name", "?"))])
-            for p in piles.get("web", []):
-                if type(p) == dict:
-                    events.append([str(p.get("when") or "unknown time"), "web search for \"" + str(p.get("q", "?")) + "\""])
-            for p in piles.get("archive", []):
-                if type(p) == dict:
-                    events.append([str(p.get("when") or "unknown time"), "archive look at " + str(p.get("url", p.get("q", "?")))])
-        if "user" in d and "found" in d:
-            events.append([str(d.get("when") or "unknown time"), "sweep of " + str(d.get("user", "?"))])
-        if "number" in d:
-            events.append([str(d.get("when") or "unknown time"), "phone check of " + str(d.get("number", "?"))])
-        if "addr" in d:
-            events.append([str(d.get("when") or "unknown time"), "email check of " + str(d.get("addr", "?"))])
-        if "name" in d and "steps" in d:
-            events.append([str(d.get("when") or "unknown time"), "deep plan for " + str(d.get("name", "?"))])
-        if "q" in d and "got" in d:
-            events.append([str(d.get("when") or "unknown time"), "web search for \"" + str(d.get("q", "?")) + "\""])
-    events.sort(key=lambda e: e[0])
-    return events
-
-
-def alg_timeline(files):
-    events = collect_events(files)
-    days = {}
-    for e in events:
-        day = e[0][:10]
-        days[day] = days.get(day, 0) + 1
-    lines = []
-    lines.append(section("timeline"))
-    if len(events) == 0:
-        lines.append("  " + CD + "no events with times in these files" + CX)
-    else:
-        lines.append("  " + CD + "how busy each day was:" + CX)
-        biggest = 0
-        for day in days:
-            if days[day] > biggest:
-                biggest = days[day]
-        for day in days:
-            lines.append("    " + CYL + day + CX + " " + bar_num(days[day], biggest, 12) + " " + CD + str(days[day]) + " event(s)" + CX)
-        lines.append("  " + CD + "every event, oldest first:" + CX)
-    for e in events:
-        lines.append("  " + CYL + e[0] + CX + " " + CD + "|" + CX + " " + CW + e[1] + CX)
-    findings = {"events": events, "days": days}
-    return "timeline", findings, lines
-
-
-SOCIAL = ["github", "reddit", "twitter", "x.com", "instagram", "facebook", "linkedin", "tiktok", "youtube", "steam", "twitch", "t.me", "discord", "medium"]
-
-
-def alg_links(files):
-    urls = []
-    for fname, d in all_data(files):
-        if "items" in d and type(d["items"]) == dict:
-            piles = d["items"]
-            for p in piles.get("plans", []):
-                for r in p.get("links", []):
-                    if type(r) == list and len(r) > 1:
-                        urls.append(str(r[1]))
-            for p in piles.get("web", []):
-                if type(p) == list and len(p) > 1:
-                    urls.append(str(p[1]))
-                elif type(p) == dict and p.get("url"):
-                    urls.append(str(p.get("url")))
-            for p in piles.get("archive", []):
-                if type(p) == dict and p.get("url"):
-                    urls.append(str(p.get("url")))
-                elif type(p) == list and len(p) > 1:
-                    urls.append(str(p[1]))
-        for r in d.get("links", []):
-            if type(r) == list and len(r) > 1:
-                urls.append(str(r[1]))
-        for r in d.get("got", []):
-            if type(r) == list and len(r) > 1:
-                urls.append(str(r[1]))
-    doms = {}
-    for u in urls:
-        bits = u.split("/")
-        dom = u
-        if len(bits) > 2:
-            dom = bits[2]
-        doms[dom] = doms.get(dom, 0) + 1
-    social = {}
-    other = {}
-    for dom in doms:
-        low = dom.lower()
-        is_social = False
-        for s in SOCIAL:
-            if s in low:
-                is_social = True
-        if is_social:
-            social[dom] = doms[dom]
-        else:
-            other[dom] = doms[dom]
-    lines = []
-    lines.append(section("link digger"))
-    if len(urls) == 0:
-        lines.append("  " + CD + "no links saved in these files" + CX)
-    else:
-        biggest = 0
-        for dom in doms:
-            if doms[dom] > biggest:
-                biggest = doms[dom]
-        lines.append("  " + CD + "social domains:" + CX)
-        if len(social) == 0:
-            lines.append("    " + CD + "none found" + CX)
-        for dom in social:
-            lines.append("    " + CG + dom.ljust(20) + CX + bar_num(doms[dom], biggest, 12) + " " + CD + str(doms[dom]) + " link(s)" + CX)
-        lines.append("  " + CD + "other domains:" + CX)
-        if len(other) == 0:
-            lines.append("    " + CD + "none found" + CX)
-        for dom in other:
-            lines.append("    " + CY + dom.ljust(20) + CX + bar_num(doms[dom], biggest, 12) + " " + CD + str(doms[dom]) + " link(s)" + CX)
-        lines.append("  " + CD + str(len(urls)) + " link(s) over " + str(len(doms)) + " domain(s)" + CX)
-    findings = {"urls": urls, "domains": doms, "social": social, "other": other}
-    return "link digger", findings, lines
-
-
-def collect_marks(files):
-    marks = {}
-    for fname, d in all_data(files):
-        vals = []
-        if d.get("user"):
-            vals.append(("user", d.get("user")))
-        if d.get("name"):
-            vals.append(("name", d.get("name")))
-        if d.get("addr"):
-            vals.append(("email", d.get("addr")))
-        if d.get("number"):
-            vals.append(("phone", d.get("number")))
-        for s in d.get("shapes", []):
-            vals.append(("shape", s))
-        if "items" in d and type(d["items"]) == dict:
-            piles = d["items"]
-            for p in piles.get("sweeps", []):
-                if p.get("user"):
-                    vals.append(("user", p.get("user")))
-            for p in piles.get("phones", []):
-                if p.get("number"):
-                    vals.append(("phone", p.get("number")))
-            for p in piles.get("emails", []):
-                if p.get("addr"):
-                    vals.append(("email", p.get("addr")))
-        for s in all_texts(d):
-            if "@" in s and "." in s and " " not in s and len(s) > 5:
-                vals.append(("email", s))
-        for kind, v in vals:
-            key = kind + ":" + str(v).lower()
-            if key not in marks:
-                marks[key] = []
-            if fname not in marks[key]:
-                marks[key].append(fname)
-    return marks
-
-
-def alg_conn(files):
-    marks = collect_marks(files)
-    lines = []
-    lines.append(section("connection map"))
-    links = {}
-    for key in marks:
-        if len(marks[key]) > 1:
-            links[key] = marks[key]
-    nconn = 0
-    if len(links) == 0:
-        lines.append("  " + CD + "no identifier connects these files" + CX)
-        lines.append("  " + CD + "verdict: " + CX + CYL + "they look like separate people or separate hunts" + CX)
-    else:
-        for key in links:
-            bits = key.split(":", 1)
-            nconn = nconn + len(links[key]) - 1
-            lines.append("  " + CY + bits[1] + CX + CD + " (" + bits[0] + ") ties together:" + CX)
-            lines.append("    " + CG + (" <-> ".join(links[key])) + CX)
-        lines.append("  " + CD + "total: " + CX + CY + str(len(links)) + CX + CD + " shared identifier(s), " + CX + CG + str(nconn) + CX + CD + " connection(s) drawn" + CX)
-    return "connection map", links, lines
-
-
-def alg_match(files):
-    marks = collect_marks(files)
-    repeats = {}
-    for key in marks:
-        if len(marks[key]) > 1:
-            repeats[key] = marks[key]
-    lines = []
-    lines.append(section("cross match"))
-    if len(repeats) == 0:
-        lines.append("  " + CD + "no identifier shows up in more than one file" + CX)
-        lines.append("  " + CD + "verdict: " + CX + CYL + "too thin to confirm the same person" + CX)
-    else:
-        biggest = 0
-        for key in repeats:
-            if len(repeats[key]) > biggest:
-                biggest = len(repeats[key])
-        for key in repeats:
-            bits = key.split(":", 1)
-            lines.append("  " + CY + bits[1].ljust(20) + CX + CD + "(" + bits[0] + ") " + CX + bar_num(len(repeats[key]), biggest, 12) + " " + CG + str(len(repeats[key])) + " file(s)" + CX)
-        lines.append("  " + CD + "verdict: " + CX + CG + "same person, the files overlap" + CX)
-    return "cross match", repeats, lines
-
-
-def all_texts(data):
-    texts = []
-    if type(data) == dict:
-        for k in data:
-            texts = texts + all_texts(data[k])
-    elif type(data) == list:
-        for v in data:
-            texts = texts + all_texts(v)
-    elif type(data) == str:
-        texts.append(data)
-    return texts
-
-
-def alg_deep(files):
-    emails = []
-    phones = []
-    urls = []
-    dates = []
-    nfiles = 0
-    for fname, d in all_data(files):
-        nfiles = nfiles + 1
-        for s in all_texts(d):
-            low = s.lower()
-            if low.startswith("http") or low.startswith("www."):
-                uniq_add(urls, s)
-            elif "@" in s and "." in s and " " not in s and len(s) > 5:
-                uniq_add(emails, s)
-            elif len(s) >= 10 and s[4] == "-" and s[7] == "-" and s[:4].isdigit() and s[5:7].isdigit() and s[8:10].isdigit():
-                uniq_add(dates, s[:10])
-            else:
-                digs = ""
-                only_num = True
-                for ch in s:
-                    if ch.isdigit():
-                        digs = digs + ch
-                    elif ch not in "+()- .":
-                        only_num = False
-                if only_num and len(digs) >= 10 and len(digs) <= 15:
-                    uniq_add(phones, s.strip())
-    lines = []
-    lines.append(section("deep scan"))
-    lines.append("  " + CD + "walked every value in " + str(nfiles) + " file(s), even the nested spots:" + CX)
-    lines.append("    " + CD + "emails " + CX + bar_num(len(emails), 10, 12) + " " + CY + str(len(emails)) + CX)
-    lines.append("    " + CD + "phones " + CX + bar_num(len(phones), 10, 12) + " " + CY + str(len(phones)) + CX)
-    lines.append("    " + CD + "urls   " + CX + bar_num(len(urls), 15, 12) + " " + CY + str(len(urls)) + CX)
-    lines.append("    " + CD + "dates  " + CX + bar_num(len(dates), 10, 12) + " " + CY + str(len(dates)) + CX)
-    if len(emails) > 0:
-        lines.append("  " + CD + "emails found:" + CX)
-        for e in emails[:8]:
-            lines.append("    " + CG + e + CX)
-    if len(phones) > 0:
-        lines.append("  " + CD + "phones found:" + CX)
-        for p in phones[:8]:
-            lines.append("    " + CG + p + CX)
-    if len(urls) > 0:
-        lines.append("  " + CD + "urls found:" + CX)
-        for u in urls[:8]:
-            lines.append("    " + CY + u + CX)
-    if len(dates) > 0:
-        lines.append("  " + CD + "dates found:" + CX)
-        for dt in dates[:8]:
-            lines.append("    " + CYL + dt + CX)
-    return "deep scan", {"emails": emails, "phones": phones, "urls": urls, "dates": dates}, lines
-
-
-def name_shapes(name):
-    n = name.strip().lower()
-    bits = n.split()
-    shapes = []
-    if len(bits) >= 2:
-        first = bits[0]
-        last = bits[len(bits) - 1]
-        f = first[:1]
-        l = last[:1]
-        cands = [first + last, first + "_" + last, first + "." + last, first + "-" + last,
-                 last + first, last + "_" + first, last + "." + first, last + "-" + first,
-                 f + last, f + "_" + last, f + "." + last, f + "-" + last,
-                 first + l, first + "_" + l, first + "." + l, first + "-" + l,
-                 last + f, last + "_" + f, last + "." + f, last + "-" + f]
-        for c in cands:
-            if c != n and len(c) >= 3:
-                uniq_add(shapes, c)
-    else:
-        w = bits[0] if len(bits) > 0 else n
-        cands = [w + "1", w + "12", w + "99", w + "_1", w + "-1", w + "x", w + "_x",
-                 "the" + w, "the_" + w, w + "official", w + "_official", w + "real", w + "_real",
-                 w + "hd", w + "_" + w, w + "." + w, w + "-" + w]
-        for c in cands:
-            if c != n and len(c) >= 3:
-                uniq_add(shapes, c)
-    return shapes
-
-
-def alg_names(files):
-    names = []
-    texts_all = []
-    for fname, d in all_data(files):
-        for s in all_texts(d):
-            texts_all.append(s.lower())
-        uniq_add(names, d.get("name"))
-        if "items" in d and type(d["items"]) == dict:
-            for p in d["items"].get("plans", []):
-                uniq_add(names, p.get("name"))
-    lines = []
-    lines.append(section("shape forge"))
-    if len(names) == 0:
-        lines.append("  " + CD + "no real name found to forge shapes from" + CX)
-        return "shape forge", {"shapes": {}}, lines
-    total_known = 0
-    total_fresh = 0
-    shapes_all = {}
-    for name in names:
-        cands = name_shapes(name)
-        known = []
-        fresh = []
-        for c in cands:
-            hit = False
-            for t in texts_all:
-                if c in t:
-                    hit = True
-                    break
-            if hit:
-                known.append(c)
-            else:
-                fresh.append(c)
-        shapes_all[name] = {"known": known, "fresh": fresh}
-        total_known = total_known + len(known)
-        total_fresh = total_fresh + len(fresh)
-        lines.append("  " + CW + name + CX + CD + " forges " + CX + CY + str(len(cands)) + CX + CD + " shape(s), " + CX + CG + str(len(known)) + CX + CD + " already in the files:" + CX)
-        for k in known:
-            lines.append("    " + CG + k + CX + CD + " (confirmed in the data)" + CX)
-        if len(known) == 0:
-            lines.append("    " + CD + "none confirmed yet" + CX)
-        fresh_txt = ", ".join(fresh)
-        if len(fresh) > 12:
-            fresh_txt = ", ".join(fresh[:12]) + " ..."
-        if len(fresh) > 0:
-            lines.append("    " + CD + "fresh to hunt: " + CX + CY + fresh_txt + CX)
-    lines.append("  " + CD + "total: " + CX + CG + str(total_known) + CX + CD + " confirmed, " + CX + CY + str(total_fresh) + CX + CD + " fresh shapes to try on other sites" + CX)
-    return "shape forge", {"shapes": shapes_all}, lines
-
-
-ALGS = [
-    ("identity builder", alg_identity),
-    ("site map", alg_sites),
-    ("timeline", alg_timeline),
-    ("link digger", alg_links),
-    ("cross match", alg_match),
-    ("connection map", alg_conn),
-    ("deep scan", alg_deep),
-    ("shape forge", alg_names),
-]
-
-
-def safe_name(name):
-    return name.strip().lower().replace(" ", "_")
-
-
-def save_research(name, payload):
-    safe = safe_name(name)
-    fname = "research_" + safe + ".json"
-    if safe != "" and os.path.isdir(safe):
-        fname = os.path.join(safe, fname)
-    try:
-        f = open(fname, "w", encoding="utf-8")
-        json.dump(payload, f, indent=2)
+        f = open(LABFILE, "w", encoding="utf-8")
+        json.dump(lab[-50:], f, indent=2, ensure_ascii=False)
         f.close()
-        return fname
-    except Exception:
-        return ""
+        print(" " + tag("ok") + " lab file updated: " + C + LABFILE + R + D + " (" + str(min(len(lab), 50)) + " targets kept for later runs)" + R)
+    except:
+        pass
 
-
-def arrange_folder(name):
-    safe = safe_name(name)
-    if safe == "":
-        return "", []
-    try:
-        os.makedirs(safe, exist_ok=True)
-    except Exception:
-        return "", []
-    moved = []
-    for path in find_name_paths(name):
-        base = os.path.basename(path)
-        dest = os.path.join(safe, base)
-        if os.path.abspath(path) == os.path.abspath(dest):
-            continue
-        try:
-            shutil.move(path, dest)
-            moved.append(base)
-        except Exception:
-            pass
-    return safe, moved
-
-
-def pick_facts(finds):
-    names = []
-    users = []
-    emails = []
-    phones = []
-    burners = []
-    sites_list = []
-    odd = 0
-    events = []
-    links_list = []
-    nrep = 0
-    conns = 0
-    deep_emails = 0
-    deep_phones = 0
-    deep_urls = 0
-    deep_dates = 0
-    shapes_known = 0
-    shapes_fresh = 0
-    fresh = []
-    if "identity builder" in finds:
-        ib = finds["identity builder"]
-        names = ib.get("names", [])
-        users = ib.get("users", [])
-        emails = ib.get("emails", [])
-        phones = ib.get("phones", [])
-        burners = ib.get("burners", [])
-    if "site map" in finds:
-        sm = finds["site map"]
-        sites_list = list(sm.get("sites", {}).keys())
-        odd = sm.get("odd", 0)
-    if "timeline" in finds:
-        events = finds["timeline"].get("events", [])
-    if "link digger" in finds:
-        links_list = finds["link digger"].get("urls", [])
-    if "cross match" in finds:
-        nrep = len(finds["cross match"])
-    if "connection map" in finds:
-        conns = len(finds["connection map"])
-    if "deep scan" in finds:
-        ds = finds["deep scan"]
-        deep_emails = len(ds.get("emails", []))
-        deep_phones = len(ds.get("phones", []))
-        deep_urls = len(ds.get("urls", []))
-        deep_dates = len(ds.get("dates", []))
-    if "shape forge" in finds:
-        shp = finds["shape forge"].get("shapes", {})
-        for nm in shp:
-            shapes_known = shapes_known + len(shp[nm].get("known", []))
-            shapes_fresh = shapes_fresh + len(shp[nm].get("fresh", []))
-            fresh = fresh + shp[nm].get("fresh", [])
-    facts = {"names": names, "users": users, "emails": emails, "phones": phones, "burners": burners, "sites_list": sites_list, "odd": odd, "events": events, "links_list": links_list, "nrep": nrep, "conns": conns, "deep_emails": deep_emails, "deep_phones": deep_phones, "deep_urls": deep_urls, "deep_dates": deep_dates, "shapes_known": shapes_known, "shapes_fresh": shapes_fresh, "fresh": fresh, "nfiles": 0}
-    return facts
-
-
-def brain_options(facts):
-    rows = [
-        ["who is this, really", "the full picture of the person, in plain words"],
-        ["where are they most exposed", "the leak map, worst doors first, with fixes"],
-        ["what should i check next", "my concrete hunting plan built from the findings"],
-        ["how do they fade out", "the privacy side, what would make them vanish"],
-        ["tell me the story", "what happened and when, told in order"],
-        ["what looks suspicious", "the weird bits, the burners and the gaps"],
-        ["write me the report", "every detail written down, explained and saved"],
-    ]
-    return rows
-
-
-def brain_intro(facts, name):
-    who = name if name != "" else "this person"
-    lines = []
-    lines.append(hr())
-    lines.append("  " + CY + CB + "THE BRAIN" + CX + CD + " - i read every finding about " + CX + CY + who + CX + CD + ", ask me what to do with it" + CX)
-    lines.append(hr())
-    opts = brain_options(facts)
-    i = 1
-    for r in opts:
-        lines.append("  " + CY + str(i) + "." + CX + " " + CW + r[0] + CX + CD + " - " + r[1] + CX)
-        i = i + 1
-    lines.append("  " + CD + "pick a number 1-7 (like 3), or " + CX + CY + "q" + CX + CD + " to leave the brain" + CX)
-    lines.append("  " + CD + "outside the brain you can also just ask me things: " + CX + CY + "ask <question>" + CX)
-    return lines
-
-
-def brain_answer(pick, facts, name, files):
-    who = name if name != "" else "this person"
-    lines = []
-    if pick == 1:
-        lines.append(section("1. who is this, really"))
-        if len(facts["names"]) > 0:
-            lines.append("  " + CW + who + CX + CD + " carries the name " + CX + CG + ", ".join(facts["names"]) + CX + CD + " in the files" + CX)
-        else:
-            lines.append("  " + CD + "no real name on record yet, only handles so far" + CX)
-        if len(facts["users"]) > 0:
-            lines.append("  " + CD + "online they go by " + CX + CG + ", ".join(facts["users"]) + CX + CD + " as username(s)" + CX)
-        lines.append("  " + CD + "the site hunts found " + CX + CY + str(len(facts["sites_list"])) + CX + CD + " platform(s) where that name answered" + CX)
-        if len(facts["sites_list"]) > 0:
-            shown = facts["sites_list"][:6]
-            lines.append("  " + CD + "the loudest ones: " + CX + CY + ", ".join(shown) + CX)
-        if len(facts["emails"]) > 0:
-            lines.append("  " + CD + "on the mail side there is " + CX + CY + ", ".join(facts["emails"][:4]) + CX)
-        else:
-            lines.append("  " + CD + "no email caught yet, so half the picture is still missing" + CX)
-        if len(facts["phones"]) > 0:
-            lines.append("  " + CD + "phone(s) on record: " + CX + CY + ", ".join(facts["phones"][:3]) + CX)
-        else:
-            lines.append("  " + CD + "no phone on record either" + CX)
-        if facts["conns"] > 0:
-            lines.append("  " + CD + "and the files are not strangers: " + CX + CG + str(facts["conns"]) + CX + CD + " connection(s) tie them together, so this is one person seen from " + CX + CW + str(facts["nfiles"]) + CX + CD + " angle(s)" + CX)
-        else:
-            lines.append("  " + CD + "careful though: the files don't overlap, some of them may be different people" + CX)
-        if facts["shapes_known"] > 0:
-            lines.append("  " + CD + "on top of that " + CX + CG + str(facts["shapes_known"]) + CX + CD + " guessed username shape(s) are already confirmed in the data, so the naming pattern is real and predictable" + CX)
-        if len(facts["sites_list"]) >= 3 and len(facts["emails"]) > 0:
-            lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a wide, findable trail - sites, mail and a repeating handle pattern" + CX)
-        else:
-            lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a thin trail, more digging is needed before the picture is solid" + CX)
-    if pick == 2:
-        rows, total = risk_rows(files)
-        lines.append(section("2. where are they most exposed"))
-        if total == 0:
-            lines.append("  " + CYL + "nothing to score yet, feed me more files first" + CX)
-            return lines
-        ranked = sorted(rows, key=lambda r: -r[1])
-        advice = {}
-        advice["site footprint"] = "every hit is a profile anyone can open, locking those down drops the score the fastest"
-        advice["email exposure"] = "anyone can paste that mail into breach checks, an alias for signups stops new leaks"
-        advice["phone exposure"] = "a number alone can unmask a name on lookup sites, keep it off public profiles"
-        advice["web chatter"] = "links keep pointing back even after a profile dies, takedowns have to happen at the source"
-        advice["dork surface"] = "those saved dork hits are ready-made searches about them, one paste away for anybody"
-        advice["identity spread"] = "the same handle pattern everywhere makes cross-site linking trivial, breaking the pattern helps"
-        for r in ranked:
-            lines.append("  " + CW + r[0].ljust(16) + CX + CD + str(r[1]) + "/" + str(r[2]) + " - " + r[3] + CX)
-            lines.append("      " + CD + "what it means: " + CX + CY + advice.get(r[0], "keep an eye on it") + CX)
-        lines.append("  " + CD + "all together that is " + CX + CB + str(total) + "/100" + CX)
-        if total >= 50:
-            lines.append("  " + CD + "reading: " + CX + CRD + "this person is easy to find, the doors above are wide open" + CX)
-        elif total >= 20:
-            lines.append("  " + CD + "reading: " + CX + CYL + "half guarded, half open, the top row is the one to fix first" + CX)
-        else:
-            lines.append("  " + CD + "reading: " + CX + CG + "mostly closed off, only small bits stick out" + CX)
-        lines.append("  " + CD + "fixing the top row alone would move the score the most, that is the door worth closing" + CX)
-    if pick == 3:
-        lines.append(section("3. what to check next"))
-        step = 1
-        did = False
-        if facts["shapes_fresh"] > 0 and len(facts["sites_list"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "take the " + CX + CY + str(facts["shapes_fresh"]) + CX + CD + " fresh shape(s) to the sites that already answered: " + CX + CY + ", ".join(facts["sites_list"][:4]) + CX)
-            lines.append("      " + CD + "start with: " + CX + CY + ", ".join(facts["fresh"][:5]) + CX)
-            step = step + 1
-            did = True
-        if len(facts["emails"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "hunt the mail: breach checks and dorks like " + CX + CY + "\"<email>\" OR site:pastebin.com" + CX + CD + " show where it leaked" + CX)
-            step = step + 1
-            did = True
-        if len(facts["phones"]) == 0 and len(facts["sites_list"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "no phone on record - profile pages on " + CX + CY + facts["sites_list"][0] + CX + CD + " often hold one, read them closely" + CX)
-            step = step + 1
-            did = True
-        if len(facts["links_list"]) == 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "no links saved yet, a plain web search for the name would feed the link digger" + CX)
-            step = step + 1
-            did = True
-        if len(facts["events"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "the timeline is thin - archive.org snapshots of the found profiles can add older history" + CX)
-            step = step + 1
-            did = True
-        lines.append("  " + CG + str(step) + "." + CX + " " + CD + "rerun " + CX + CY + "risk" + CX + CD + " after each new find and watch the score move, that tells you if the find was real" + CX)
-        if not did:
-            lines.append("  " + CD + "that plan is short because the data is thin, more files would give me more moves" + CX)
-    if pick == 4:
-        lines.append(section("4. how do they fade out"))
-        lines.append("  " + CD + "flip every finding around and it becomes the privacy advice:" + CX)
-        if len(facts["emails"]) > 0:
-            lines.append("  " + CD + "- the mail(s) on record can be sent removal/deindex requests, and new signups should use an alias nobody can tie back" + CX)
-        if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail, good instinct - keep signup mail separate from real mail" + CX)
-        if len(facts["sites_list"]) > 0:
-            lines.append("  " + CD + "- each of the " + str(len(facts["sites_list"])) + " site(s) is a profile that can go private, strip personal fields and drop the dead ones" + CX)
-        if len(facts["phones"]) > 0:
-            lines.append("  " + CD + "- the phone(s) can be pulled off profiles, a number alone unmasks a person on lookup sites" + CX)
-        if facts["shapes_known"] > 0:
-            lines.append("  " + CD + "- the username pattern is confirmed in " + str(facts["shapes_known"]) + " spot(s), so new accounts should break the pattern completely" + CX)
-        if len(facts["events"]) > 3:
-            lines.append("  " + CD + "- the record shows steady activity, spacing it out and mixing devices blurs the trail" + CX)
-        lines.append("  " + CD + "- and in your own folder: " + CX + CY + "dups" + CX + CD + " finds double files, keeping one copy is less to leak" + CX)
-        lines.append("  " + CD + "note: that is the defensive read - the same map works for protecting yourself" + CX)
-    if pick == 5:
-        events = facts["events"]
-        lines.append(section("5. the story so far"))
-        if len(events) == 0:
-            lines.append("  " + CD + "no timed events saved, nothing to tell yet" + CX)
-            return lines
-        first = events[0]
-        last = events[len(events) - 1]
-        lines.append("  " + CD + "it opens on " + CX + CYL + first[0] + CX + CD + " with " + CX + CW + first[1] + CX)
-        lines.append("  " + CD + "it closes on " + CX + CYL + last[0] + CX + CD + " with " + CX + CW + last[1] + CX)
-        days = {}
-        for e in events:
-            day = e[0][:10]
-            days[day] = days.get(day, 0) + 1
-        busiest = ""
-        bignum = 0
-        for day in days:
-            if days[day] > bignum:
-                bignum = days[day]
-                busiest = day
-        if busiest != "":
-            lines.append("  " + CD + "the busiest day was " + CX + CY + busiest + CX + CD + " with " + CX + CY + str(bignum) + CX + CD + " event(s), that is when the real push happened" + CX)
-        kinds = {}
-        for e in events:
-            kind = "other moves"
-            t1 = e[1]
-            if "sweep" in t1:
-                kind = "site sweeps"
-            elif "phone check" in t1:
-                kind = "phone checks"
-            elif "email check" in t1:
-                kind = "email checks"
-            elif "deep plan" in t1:
-                kind = "deep plans"
-            elif "web search" in t1:
-                kind = "web searches"
-            elif "archive" in t1:
-                kind = "archive looks"
-            kinds[kind] = kinds.get(kind, 0) + 1
-        lines.append("  " + CD + "how the " + str(len(events)) + " event(s) split up:" + CX)
-        for k in kinds:
-            lines.append("    " + CD + "- " + CX + CY + str(kinds[k]) + " " + k + CX)
-        if bignum >= len(events) // 2 and len(events) > 2:
-            lines.append("  " + CD + "reading: most of the work was done in one burst, the rest was follow-up" + CX)
-        else:
-            lines.append("  " + CD + "reading: the work was spread out, steady hunting over time" + CX)
-    if pick == 6:
-        lines.append(section("6. what looks suspicious"))
-        flags = 0
-        if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail - throwaway identity on purpose, worth a closer look" + CX)
-            flags = flags + 1
-        if facts["odd"] > 0:
-            lines.append("  " + CYL + "- " + str(facts["odd"]) + " odd thing(s) were noted during the sweeps, odd usually means resurfaced or ghost content" + CX)
-            flags = flags + 1
-        if len(facts["sites_list"]) > 0 and len(facts["emails"]) == 0:
-            lines.append("  " + CYL + "- sites answered but no email anywhere: either very careful, or the mail is buried in one of the profiles" + CX)
-            flags = flags + 1
-        if facts["nfiles"] > 1 and facts["conns"] == 0:
-            lines.append("  " + CYL + "- " + str(facts["nfiles"]) + " files and zero connections: check you are not mixing two different people" + CX)
-            flags = flags + 1
-        if facts["shapes_fresh"] > 10:
-            lines.append("  " + CYL + "- " + str(facts["shapes_fresh"]) + " fresh shapes is a lot - if some already exist on sites, someone may be copying the identity" + CX)
-            flags = flags + 1
-        if facts["deep_dates"] > 0 and len(facts["events"]) == 0:
-            lines.append("  " + CYL + "- dates hide in the values but no timed events exist, the history is there, just unlabeled" + CX)
-            flags = flags + 1
-        if flags == 0:
-            lines.append("  " + CG + "nothing jumps out, the picture is clean - no burners, no gaps, no ghosts" + CX)
-        else:
-            lines.append("  " + CD + str(flags) + " thing(s) worth a second look, listed above" + CX)
-    if pick == 7:
-        rep = report_lines(facts, name, files)
-        lines.append(section("7. the full report"))
-        where = save_report(name, rep)
-        if where != "":
-            lines.append("  " + CG + "written to " + CX + CY + where + CX + CD + " (plain text, safe to keep)" + CX)
-        else:
-            lines.append("  " + CYL + "couldn't write the report file, here it is anyway:" + CX)
-        for ln in rep:
-            lines.append("    " + CD + "| " + CX + CW + ln + CX)
-    return lines
-
-
-def report_lines(facts, name, files):
-    who = name if name != "" else "unknown"
-    rep = []
-    rep.append("FULL RESEARCH REPORT - " + who)
-    rep.append("written by the brain on " + time.strftime("%Y-%m-%d %H:%M:%S"))
-    rep.append("")
-    rep.append("[profile]")
-    if len(facts["names"]) > 0:
-        rep.append("names: " + ", ".join(facts["names"]))
-    else:
-        rep.append("names: none on record")
-    if len(facts["users"]) > 0:
-        rep.append("usernames: " + ", ".join(facts["users"]))
-    else:
-        rep.append("usernames: none on record")
-    if len(facts["emails"]) > 0:
-        rep.append("emails: " + ", ".join(facts["emails"]))
-    else:
-        rep.append("emails: none on record")
-    if len(facts["phones"]) > 0:
-        rep.append("phones: " + ", ".join(facts["phones"]))
-    else:
-        rep.append("phones: none on record")
-    rep.append("")
-    rep.append("[sites] (" + str(len(facts["sites_list"])) + " found)")
-    for s in facts["sites_list"][:15]:
-        rep.append("  - " + s)
-    if len(facts["sites_list"]) > 15:
-        rep.append("  ... and " + str(len(facts["sites_list"]) - 15) + " more")
-    rep.append("")
-    rep.append("[timeline] (" + str(len(facts["events"])) + " events)")
-    for e in facts["events"][:15]:
-        rep.append("  " + e[0] + " | " + e[1])
-    if len(facts["events"]) > 15:
-        rep.append("  ... and " + str(len(facts["events"]) - 15) + " more")
-    rep.append("")
-    rep.append("[links] (" + str(len(facts["links_list"])) + " saved)")
-    for u in facts["links_list"][:10]:
-        rep.append("  - " + u)
-    rep.append("")
-    rep.append("[shapes] " + str(facts["shapes_known"]) + " confirmed, " + str(facts["shapes_fresh"]) + " fresh to hunt")
-    if len(facts["fresh"]) > 0:
-        rep.append("  fresh ones to try: " + ", ".join(facts["fresh"][:8]))
-    rep.append("")
-    rep.append("[connections] " + str(facts["conns"]) + " shared identifier(s) tie the files together")
-    rep.append("")
-    rep.append("[deep scan] " + str(facts["deep_emails"]) + " email(s), " + str(facts["deep_phones"]) + " phone(s), " + str(facts["deep_urls"]) + " url(s), " + str(facts["deep_dates"]) + " date(s) pulled from nested values")
-    rep.append("")
-    rows, total = risk_rows(files)
-    rep.append("[risk] " + str(total) + "/100")
-    for r in rows:
-        rep.append("  " + r[0].ljust(16) + " " + str(r[1]) + "/" + str(r[2]) + "  " + r[3])
-    rep.append("")
-    rep.append("[next steps]")
-    if facts["shapes_fresh"] > 0:
-        rep.append("  1. try the fresh shapes on the sites that answered")
-    if len(facts["emails"]) > 0:
-        rep.append("  2. run breach checks and dorks on the email(s)")
-    rep.append("  3. rerun risk after each find to watch the score move")
-    return rep
-
-
-def save_report(name, rep):
-    safe = safe_name(name)
-    tag = safe
-    if tag == "":
-        tag = "unknown"
-    fname = "report_" + tag + ".txt"
-    if safe != "" and os.path.isdir(safe):
-        fname = os.path.join(safe, fname)
-    try:
-        f = open(fname, "w", encoding="utf-8")
-        for ln in rep:
-            f.write(ln + "\n")
-        f.close()
-        return fname
-    except Exception:
-        return ""
-
-
-def run_brain(name, finds, files):
-    facts = pick_facts(finds)
-    for f in files:
-        if f["ok"] and type(f["data"]) == dict:
-            facts["nfiles"] = facts["nfiles"] + 1
-    for ln in brain_intro(facts, name):
-        print(" " + ln)
+def step_recall(a, res):
+    lab = lab_load()
+    name = a.get("name", "").strip().lower()
+    city = a.get("city", "").strip().lower()
+    emails = [e.lower() for e in answer_list(a, "emails")]
+    handles = [h.lower() for h in answer_list(a, "usernames")]
+    known = []
+    for rec in lab:
+        t = str(rec.get("target", "")).lower()
+        match = (name != "" and (name in t or t in name))
+        if not match and len(handles) > 0:
+            match = any(h in [x.lower() for x in rec.get("handles", [])] for h in handles)
+        if not match and len(emails) > 0:
+            match = any(e in [x.lower() for x in rec.get("emails", [])] for e in emails)
+        if not match and city != "" and rec.get("city", ""):
+            match = city in str(rec.get("city", "")).lower()
+        if match:
+            known.append(rec)
+    if len(known) == 0:
+        print("  " + D + "no older runs on this one, lab file holds " + str(len(lab)) + " target(s)" + R)
+        return
+    print("  " + tag("ok") + " " + str(len(known)) + " older run(s) on this target, pulling them up:")
+    for rec in known[:5]:
+        print("    " + C + str(rec.get("when", "?")) + R + "  " + W + str(rec.get("target", "?")) + R)
+        if len(rec.get("handles", [])) > 0:
+            print("      " + D + "handles: " + ", ".join(str(x) for x in rec["handles"][:4]) + R)
+        if len(rec.get("emails", [])) > 0:
+            print("      " + D + "emails: " + ", ".join(str(x) for x in rec["emails"][:2]) + R)
+        if len(rec.get("phones", [])) > 0:
+            print("      " + D + "numbers: " + ", ".join(str(x) for x in rec["phones"][:2]) + R)
+        if len(rec.get("sites", [])) > 0:
+            print("      " + D + "sites found: " + ", ".join(str(x) for x in rec["sites"][:5]) + R)
+    res["recall"] = known
+    res["notes"].append(str(len(known)) + " older lab runs matched this target")
     print()
-    while True:
-        try:
-            a = input(" " + CY + CB + "brain" + CX + CD + " pick 1-7 > " + CX).strip()
-        except EOFError:
-            print()
-            break
-        except KeyboardInterrupt:
-            print()
-            break
-        if a.lower() in ("q", "quit", "exit", "back", "leave"):
-            print(" " + CD + "brain closed, back to the ai prompt" + CX)
-            print()
-            break
-        if a == "":
-            continue
-        digits = ""
-        for ch in a:
-            if ch.isdigit():
-                digits = digits + ch
-        if digits == "" or int(digits) < 1 or int(digits) > 7:
-            print(" " + CD + "pick a number from 1 to 7, or q to leave" + CX)
-            continue
-        pick = int(digits)
-        print()
-        for ln in brain_answer(pick, facts, name, files):
-            print(" " + ln)
-        print()
-        print(" " + CD + "pick another 1-7, or q to leave" + CX)
-        print()
 
-
-def auto_research(name, files):
-    lines = []
-    lines.append(CD + "[auto]" + CX + " " + CW + "building my own research plan for " + CX + CY + CB + name + CX)
-    plan = []
-    for fname, d in all_data(files):
-        if d.get("user") or d.get("name") or d.get("addr") or d.get("number") or d.get("shapes"):
-            if "identity builder" not in plan:
-                plan.append("identity builder")
-        if d.get("found") or d.get("site_hits"):
-            if "site map" not in plan:
-                plan.append("site map")
-        if d.get("when") or "items" in d:
-            if "timeline" not in plan:
-                plan.append("timeline")
-        if d.get("links") or d.get("got"):
-            if "link digger" not in plan:
-                plan.append("link digger")
-        if d.get("user") or d.get("name"):
-            if "shape forge" not in plan:
-                plan.append("shape forge")
-        if "items" in d:
-            if "cross match" not in plan:
-                plan.append("cross match")
-    if len(files) > 1 and "cross match" not in plan:
-        plan.append("cross match")
-    if len(files) > 1 and "connection map" not in plan:
-        plan.append("connection map")
-    if "deep scan" not in plan:
-        plan.append("deep scan")
-    if len(plan) == 0:
-        plan = ["identity builder", "site map", "timeline", "link digger", "cross match"]
-    lines.append(CD + "[auto] my plan: " + CX + CY + " -> ".join(plan) + CX)
-    findings_all = {}
-    for title, fn in ALGS:
-        if title in plan:
-            t, find, ln = fn(files)
-            findings_all[t] = find
-            for x in ln:
-                lines.append(x)
-    folder, moved = arrange_folder(name)
-    if folder != "":
-        if len(moved) > 0:
-            lines.append(CD + "[auto]" + CX + " " + CG + "arranged " + CX + CY + str(len(moved)) + CX + CG + " file(s) into the folder " + CX + CY + folder + "/" + CX)
-            for m in moved:
-                lines.append("  " + CD + "- " + m + CX)
-        else:
-            lines.append(CD + "[auto]" + CX + " " + CD + "files were already sitting in " + CX + CY + folder + "/" + CX)
-    held = files
-    if folder != "":
-        held = []
-        for path in find_name_paths(name):
-            held.append(read_one(path))
-    nsites = 0
-    if "site map" in findings_all:
-        nsites = len(findings_all["site map"])
-    nevents = 0
-    if "timeline" in findings_all:
-        nevents = len(findings_all["timeline"].get("events", []))
-    nlinks = 0
-    if "link digger" in findings_all:
-        nlinks = len(findings_all["link digger"].get("urls", []))
-    nident = 0
-    if "identity builder" in findings_all:
-        ib = findings_all["identity builder"]
-        nident = len(ib.get("users", [])) + len(ib.get("names", [])) + len(ib.get("emails", [])) + len(ib.get("phones", [])) + len(ib.get("shapes", []))
-    nrep = 0
-    if "cross match" in findings_all:
-        nrep = len(findings_all["cross match"])
-    lines.append(section("research summary"))
-    lines.append("  " + CD + "files held    " + CX + bar_num(len(held), 20, 12) + " " + CY + str(len(held)) + CX)
-    lines.append("  " + CD + "sites found   " + CX + bar_num(nsites, 20, 12) + " " + CY + str(nsites) + CX)
-    lines.append("  " + CD + "events timed  " + CX + bar_num(nevents, 20, 12) + " " + CY + str(nevents) + CX)
-    lines.append("  " + CD + "links dug     " + CX + bar_num(nlinks, 20, 12) + " " + CY + str(nlinks) + CX)
-    lines.append("  " + CD + "identity bits " + CX + bar_num(nident, 15, 12) + " " + CY + str(nident) + CX)
-    lines.append("  " + CD + "cross matches " + CX + bar_num(nrep, 10, 12) + " " + CY + str(nrep) + CX)
-    nconn = 0
-    if "connection map" in findings_all:
-        nconn = len(findings_all["connection map"])
-    lines.append("  " + CD + "connections   " + CX + bar_num(nconn, 10, 12) + " " + CY + str(nconn) + CX)
-    ndeep = 0
-    if "deep scan" in findings_all:
-        ds = findings_all["deep scan"]
-        ndeep = len(ds.get("emails", [])) + len(ds.get("phones", [])) + len(ds.get("urls", [])) + len(ds.get("dates", []))
-    lines.append("  " + CD + "deep finds    " + CX + bar_num(ndeep, 30, 12) + " " + CY + str(ndeep) + CX)
-    if "identity builder" in findings_all and len(findings_all["identity builder"].get("burners", [])) > 0:
-        lines.append("  " + CRD + "watch out: burner mail in the mix (" + ", ".join(findings_all["identity builder"]["burners"]) + ")" + CX)
-    payload = {"target": name, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "plan": plan, "folder": folder, "moved": moved, "findings": findings_all}
-    where = save_research(name, payload)
-    if where != "":
-        lines.append(CD + "[saved]" + CX + " " + CG + "full research written to " + CX + CY + where + CX)
+def step_deep(a, res):
+    handles = res["handles"]
+    if len(handles) == 0:
+        print("  " + D + "no handles to ask about, skipped" + R)
+        return
+    print("  " + D + "asking the json apis about: " + R + C + ", ".join(handles) + R)
+    hits = 0
+    for h in handles:
+        d = json_get("https://api.github.com/users/" + h)
+        if d != None and d.get("message") == None:
+            rec = {"site": "github", "handle": h, "name": d.get("name"), "loc": d.get("location"),
+                   "blog": d.get("blog"), "mail": d.get("email"), "repos": d.get("public_repos"),
+                   "followers": d.get("followers"), "since": str(d.get("created_at", ""))[:10],
+                   "bio": d.get("bio"), "company": d.get("company")}
+            res["deep"].append(rec)
+            hits = hits + 1
+            if rec["since"]:
+                res["timeline"].append({"when": rec["since"], "what": "github account made for " + h})
+            print("  " + tag("ok") + " github " + W + h + R + D + "  repos " + str(d.get("public_repos")) + ", since " + rec["since"] + ", followers " + str(d.get("followers")) + R)
+            for k2, w2 in (("name", "name"), ("bio", "bio"), ("location", "location"), ("company", "company"), ("blog", "blog")):
+                if d.get(k2):
+                    print("      " + D + w2 + ": " + str(d[k2])[:70] + R)
+            if d.get("email"):
+                print("      " + GB + "email: " + str(d["email"]) + R)
+            ev = json_get("https://api.github.com/users/" + h + "/events/public?per_page=40", 12)
+            if ev != None and isinstance(ev, list):
+                mails = gh_commit_mails(ev)
+                if len(mails) > 0:
+                    rec["commit_mails"] = mails
+                    print("      " + GB + "emails leaked in commits: " + ", ".join(mails[:4]) + R)
+                    res["notes"].append("github commit emails for " + h + ": " + ", ".join(mails))
+            rps = json_get("https://api.github.com/users/" + h + "/repos?per_page=5&sort=updated", 10)
+            if rps != None and isinstance(rps, list) and len(rps) > 0:
+                rec["repo_list"] = [str(x.get("name", "")) + " (" + str(x.get("language", "?")) + ")" for x in rps[:5]]
+                print("      " + D + "latest repos: " + ", ".join(rec["repo_list"]) + R)
+        time.sleep(random.randint(3, 6) / 10)
+        d = json_get("https://www.reddit.com/user/" + h + "/about.json")
+        if d != None and (d.get("data") or {}).get("id"):
+            data = d["data"]
+            rec = {"site": "reddit", "handle": h, "karma": data.get("total_karma"),
+                   "verified": data.get("verified"), "since": ""}
+            try:
+                if data.get("created_utc"):
+                    rec["since"] = str(datetime.datetime.fromtimestamp(float(data["created_utc"])))[:10]
+            except:
+                pass
+            res["deep"].append(rec)
+            hits = hits + 1
+            if rec["since"]:
+                res["timeline"].append({"when": rec["since"], "what": "reddit account made for " + h})
+            print("  " + tag("ok") + " reddit " + W + h + R + D + "  karma " + str(data.get("total_karma")) + (", since " + rec["since"] if rec["since"] else "") + R)
+        time.sleep(random.randint(3, 6) / 10)
+        d = json_get("https://keybase.io/_/api/1.0/user/lookup.json?username=" + h + "&fields=profile,proofs_summary")
+        if d != None and d.get("them") != None:
+            them = d["them"]
+            proofs = (them.get("proofs_summary") or {}).get("all", [])
+            rec = {"site": "keybase", "handle": h, "name": (them.get("profile") or {}).get("full_name"),
+                   "proofs": [str(p.get("proof_type", "")) + ":" + str(p.get("name", "")) for p in proofs[:6]]}
+            res["deep"].append(rec)
+            hits = hits + 1
+            print("  " + tag("ok") + " keybase " + W + h + R + D + "  proofs " + str(len(proofs)) + R)
+            if len(proofs) > 0:
+                print("      " + D + ", ".join(str(p.get("proof_type", "")) + " " + str(p.get("name", "")) for p in proofs[:4]) + R)
+        time.sleep(random.randint(3, 6) / 10)
+        d = json_get("https://mastodon.social/api/v1/accounts/lookup?acct=" + h)
+        if d != None and d.get("id"):
+            rec = {"site": "mastodon", "handle": h, "name": d.get("display_name"),
+                   "since": str(d.get("created_at", ""))[:10], "posts": d.get("statuses_count")}
+            res["deep"].append(rec)
+            hits = hits + 1
+            if rec["since"]:
+                res["timeline"].append({"when": rec["since"], "what": "mastodon account made for " + h})
+            print("  " + tag("ok") + " mastodon " + W + h + R + D + "  " + str(d.get("display_name") or "?") + ", since " + rec["since"] + R)
+        time.sleep(random.randint(3, 6) / 10)
+        d = json_get("https://gitlab.com/api/v4/users?username=" + h, 8)
+        if d != None and isinstance(d, list) and len(d) > 0:
+            u2 = d[0]
+            rec = {"site": "gitlab", "handle": h, "name": u2.get("name"), "since": str(u2.get("created_at", ""))[:10], "state": u2.get("state")}
+            res["deep"].append(rec)
+            hits = hits + 1
+            if rec["since"]:
+                res["timeline"].append({"when": rec["since"], "what": "gitlab account made for " + h})
+            print("  " + tag("ok") + " gitlab " + W + h + R + D + "  " + str(u2.get("name") or "?") + ", " + str(u2.get("state", "?")) + ", since " + rec["since"] + R)
+        time.sleep(random.randint(3, 6) / 10)
+        d = json_get("https://api.chess.com/pub/player/" + h, 8)
+        if d != None and d.get("player_id"):
+            rec = {"site": "chess", "handle": h, "name": d.get("name"), "title": d.get("title"),
+                   "loc": d.get("location"), "since": str(d.get("joined", ""))[:10], "status": d.get("status")}
+            res["deep"].append(rec)
+            hits = hits + 1
+            if rec["since"]:
+                res["timeline"].append({"when": rec["since"], "what": "chess.com account made for " + h})
+            print("  " + tag("ok") + " chess " + W + h + R + D + "  " + str(d.get("name") or "?") + (("  " + str(d.get("title"))) if d.get("title") else "") + ", since " + rec["since"] + R)
+        time.sleep(random.randint(3, 6) / 10)
+        d = json_get("https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=" + h + ".bsky.social", 8)
+        if d != None and d.get("did"):
+            p = json_get("https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=" + str(d["did"]), 8)
+            if p != None and p.get("did"):
+                rec = {"site": "bluesky", "handle": h, "did": str(p.get("did")), "name": p.get("displayName"),
+                       "followers": p.get("followersCount"), "posts": p.get("postsCount"),
+                       "since": str(p.get("createdAt", ""))[:10]}
+                res["deep"].append(rec)
+                hits = hits + 1
+                if rec["since"]:
+                    res["timeline"].append({"when": rec["since"], "what": "bluesky account made for " + h})
+                print("  " + tag("ok") + " bluesky " + W + h + R + D + ".bsky.social  " + str(p.get("displayName") or "?") + ", followers " + str(p.get("followersCount")) + ", since " + rec["since"] + R)
+        time.sleep(random.randint(3, 6) / 10)
+    res["counts"]["deep"] = hits
+    if hits == 0:
+        print("  " + tag("warn") + " none of the apis knew these handles")
     else:
-        lines.append(CD + "[saved]" + CX + " " + CYL + "couldn't write the research file" + CX)
-    lines.append(CD + "[auto]" + CX + " " + CG + "research done, " + CX + CW + str(len(plan)) + CX + CG + " algorithm(s) ran, summary is above" + CX)
-    lines.append(CD + "[auto]" + CX + " " + CW + "brain opens below, it knows what to do with all this info" + CX)
-    global BRAIN_LAST
-    BRAIN_LAST = (name, findings_all, held)
-    return lines, held, findings_all
+        print("  " + tag("ok") + " " + str(hits) + " api record(s) pulled, saved for the report")
+    print()
 
-
-def run_research(pick, name, files):
-    who = name if name != "" else "unknown"
-    if pick < 1 or pick > 9:
-        return ([CD + "[research]" + CX + " " + CYL + "no algorithm number " + str(pick) + CX], None, None)
-    if pick == 9:
-        out, held, finds = auto_research(who, files)
-        return out, held, finds
-    title, fn = ALGS[pick - 1]
-    t, findings, lines = fn(files)
-    payload = {"target": who, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "algorithm": title, "findings": findings}
-    where = save_research(who, payload)
-    if where != "":
-        lines.append(CD + "[saved]" + CX + " " + CG + "research written to " + CX + CY + where + CX)
+def step_names(a, res):
+    words = a.get("name", "").strip().split()
+    if len(words) == 0 or requests == None:
+        print("  " + D + "no name given, name apis skipped" + R)
+        return
+    first = squash(words[0])
+    if first == "":
+        print("  " + D + "name is not plain letters, name apis skipped" + R)
+        return
+    print("  " + D + "public name apis on the first word: " + R + C + first + R)
+    out = {"first": first}
+    d = json_get("https://api.genderize.io/?name=" + first, 8)
+    if d != None and d.get("gender"):
+        out["gender"] = str(d.get("gender")) + ", " + str(int(float(d.get("probability", 0)) * 100)) + "% sure of " + str(d.get("count")) + " samples"
+        print("  " + tag("info") + " genderize: " + W + out["gender"] + R)
+    time.sleep(random.randint(2, 4) / 10)
+    d = json_get("https://api.agify.io/?name=" + first, 8)
+    if d != None and d.get("age"):
+        out["avg_age"] = d.get("age")
+        yr = datetime.datetime.now().year
+        exp = yr - int(out["avg_age"])
+        print("  " + tag("info") + " agify: " + W + str(out["avg_age"]) + " is the average age for this name" + R + D + ", so most of them were born around " + str(exp) + R)
+        for y in birth_years(a):
+            if y.isdigit() and abs(int(y) - exp) <= 4:
+                print("  " + tag("ok") + " your age guess (" + y + ") agrees with the name stats")
+                res["notes"].append("agify average age " + str(out["avg_age"]) + " agrees with the year " + y)
+    time.sleep(random.randint(2, 4) / 10)
+    d = json_get("https://api.nationalize.io/?name=" + first, 8)
+    if d != None and d.get("country"):
+        cs = d.get("country", [])[:3]
+        out["countries"] = [str(c.get("country_id", "")) + " " + str(int(float(c.get("probability", 0)) * 100)) + "%" for c in cs]
+        print("  " + tag("info") + " nationalize: " + W + ", ".join(out["countries"]) + R)
+    if len(out) > 1:
+        res["names"] = out
+        res["counts"]["names"] = 1
+        res["notes"].append("name apis on " + first + ": " + json.dumps(out))
     else:
-        lines.append(CD + "[saved]" + CX + " " + CYL + "couldn't write the research file" + CX)
-    return lines, None, None
+        print("  " + D + "name apis came back empty" + R)
+    print()
 
+def step_mentions(a, res):
+    if requests == None:
+        print("  " + D + "no requests lib, mentions skipped" + R)
+        return
+    terms = []
+    name = a.get("name", "").strip()
+    if name != "":
+        terms.append('"' + name + '"')
+    for h in res["handles"][:2]:
+        terms.append('"' + h + '"')
+    for w in answer_list(a, "words")[:1]:
+        terms.append('"' + w + '"')
+    terms = list(dict.fromkeys(terms))[:3]
+    if len(terms) == 0:
+        print("  " + D + "nothing to search for, mentions skipped" + R)
+        return
+    print("  " + D + "listening for talk about: " + R + C + " * ".join(t.strip('"') for t in terms) + R)
+    for t in terms:
+        d = json_get("https://www.reddit.com/search.json?q=" + t.replace(" ", "+") + "&limit=4&sort=relevance", 10)
+        if d != None:
+            for ch in (d.get("data") or {}).get("children", []):
+                x = ch.get("data") or {}
+                if str(x.get("title", "")) != "":
+                    res["mentions"].append({"src": "reddit", "q": t, "title": str(x.get("title", ""))[:100],
+                                            "sub": str(x.get("subreddit", "")), "link": "https://www.reddit.com" + str(x.get("permalink", ""))})
+        time.sleep(random.randint(2, 4) / 10)
+        d = json_get("https://hn.algolia.com/api/v1/search?query=" + t.replace(" ", "+") + "&hitsPerPage=4", 10)
+        if d != None:
+            for x in d.get("hits", []):
+                t2 = str(x.get("title") or x.get("story_title") or "")
+                if t2 != "":
+                    res["mentions"].append({"src": "hn", "q": t, "title": t2[:100], "sub": "hacker news",
+                                            "link": str(x.get("url") or ("https://news.ycombinator.com/item?id=" + str(x.get("objectID", ""))))})
+        time.sleep(random.randint(2, 4) / 10)
+    for h in res["handles"][:2]:
+        d = json_get("https://hn.algolia.com/api/v1/users/" + h, 8)
+        if d != None and d.get("username"):
+            res["mentions"].append({"src": "hn-user", "q": h, "title": "hn user " + str(d.get("username")) + ", karma " + str(d.get("karma")),
+                                    "sub": "hacker news", "link": "https://news.ycombinator.com/user?id=" + str(d.get("username"))})
+            print("  " + tag("ok") + " hacker news user: " + W + str(d.get("username")) + R + D + "  karma " + str(d.get("karma")) + R)
+        time.sleep(random.randint(2, 4) / 10)
+    res["counts"]["mentions"] = len(res["mentions"])
+    if len(res["mentions"]) == 0:
+        print("  " + tag("warn") + " nobody mentions these words on reddit or hn, or the apis are grumpy today")
+    else:
+        print("  " + tag("ok") + " " + str(len(res["mentions"])) + " mention(s) in public talk, top ones:")
+        for m2 in res["mentions"][:6]:
+            print("    " + G + m2["src"] + R + " " + W + m2["title"][:66] + R + D + "  " + m2["sub"] + R)
+    print()
 
-PILOT_MISSIONS = [
-    ["the whole workup", "lock on, auto research everything, risk score, brain takes questions"],
-    ["quick pulse", "fast facts, risk graph and stats, light and quick"],
-    ["the mail hunt", "deep scan digs out hidden mail, then i hunt every @ in the files"],
-    ["fresh name hunt", "shape forge forges new usernames, site map sweeps the platforms"],
-    ["the web trail", "link digger pulls every url, then i hunt http in every value"],
-    ["clean the folder", "find duplicate files, then arrange everything into the target folder"],
-    ["tell it yourself", "one line in your own words, i map it to steps myself"],
-]
+def step_mailvars(a, res):
+    words = a.get("name", "").strip().lower().split()
+    if len(words) < 2 or requests == None:
+        print("  " + D + "needs a first and last name plus requests, email guessing skipped" + R)
+        return
+    f, l = squash(words[0]), squash(words[-1])
+    if f == "" or l == "":
+        print("  " + D + "name too odd to make guesses, skipped" + R)
+        return
+    pats = [f + "." + l, f + l, l + "." + f, f[0] + l, f + "_" + l, l + f, f[0] + "." + l, f + l[:1]]
+    cands = [p + "@" + pr for p in pats for pr in PROVSETS][:32]
+    print("  " + D + "trying " + str(len(cands)) + " likely spellings, gravatar is the oracle (a hit means the mailbox probably exists)" + R)
+    live = 0
+    tried = 0
+    for addr in cands:
+        tried = tried + 1
+        sys.stdout.write("\r  " + pbar(tried, len(cands)) + "   ")
+        sys.stdout.flush()
+        r = geturl("https://www.gravatar.com/avatar/" + md5hash(addr) + "?d=404&s=40", 6)
+        if r != None and r.status_code == 200:
+            live = live + 1
+            res["mailvars"].append({"addr": addr, "via": "gravatar"})
+            print("\r" + " " * 70)
+            print("  " + tag("ok") + " " + B + addr + R + D + " has a gravatar, the mailbox probably exists" + R)
+        time.sleep(random.randint(1, 3) / 10)
+    print("\r" + " " * 70 + "\r  " + pbar(tried, len(cands)))
+    res["counts"]["mailvars"] = live
+    if live == 0:
+        print("  " + tag("meh") + " none of the guesses have a gravatar, that proves nothing on its own")
+    else:
+        print("  " + tag("ok") + " " + str(live) + " guess(es) look real, run the breach doors on them in the report")
+    print()
 
-PILOT_RESEARCH_SAY = {
-    1: ["running the identity builder", "many files, one profile"],
-    2: ["sweeping the sites for the name", "sites are where names become profiles"],
-    3: ["sorting every saved event by time", "order makes the story readable"],
-    4: ["digging out every link and its domains", "the web trail is where people slip"],
-    5: ["cross matching the files", "same person, different files, worth checking"],
-    6: ["drawing the connection map", "shows if the files are even the same person"],
-    7: ["deep scan, walking every nested value", "it sees mail, phones, urls and dates flat reads miss"],
-    8: ["forging username shapes from the names", "one real name gives a dozen fresh handles"],
-    9: ["auto research, nine algorithms back to back", "this is where every finding comes from"],
-}
-
-PILOT_FIND_SAY = {
-    "@": ["hunting every @ through all the files", "mail hides in plain text"],
-    "+": ["hunting + numbers through all the files", "phones hide in notes"],
-    "http": ["hunting http through every value", "urls hide in nested junk"],
-}
-
-PILOT_TAIL_SAY = {
-    "risk": ["scoring the exposure at the end", "a number beats a feeling"],
-    "stats": ["counting everything i hold, in bars", "you see the size of the picture"],
-}
-
-PILOT_DONE = [
-    "done, that bit's in the bank.",
-    "clean, noting it and moving on.",
-    "got it. that adds to the picture.",
-    "nice, that's the kind of thing i wanted.",
-    "logged it. next move coming up.",
-]
-
-
-def pilot_steps_for(mission):
-    steps = []
-    if mission == 1:
-        steps.append({"say": "pulling the fast facts first, a base line before anything deep", "why": "i need to know who we even have", "kind": "who", "arg": ""})
-        steps.append({"say": "now the big one: auto research, nine algorithms back to back", "why": PILOT_RESEARCH_SAY[9][1], "kind": "research", "arg": 9})
-        steps.append({"say": "scoring how exposed all of that leaves you", "why": PILOT_TAIL_SAY["risk"][1], "kind": "risk", "arg": ""})
-    if mission == 2:
-        steps.append({"say": "reading the fast facts on the lock", "why": "always start with what you hold", "kind": "who", "arg": ""})
-        steps.append({"say": "drawing the risk graph", "why": "the fastest honest answer", "kind": "risk", "arg": ""})
-        steps.append({"say": "counting everything i hold, in bars", "why": PILOT_TAIL_SAY["stats"][1], "kind": "stats", "arg": ""})
-    if mission == 3:
-        steps.append({"say": PILOT_RESEARCH_SAY[7][0], "why": PILOT_RESEARCH_SAY[7][1], "kind": "research", "arg": 7})
-        steps.append({"say": PILOT_FIND_SAY["@"][0], "why": PILOT_FIND_SAY["@"][1], "kind": "find", "arg": "@"})
-    if mission == 4:
-        steps.append({"say": PILOT_RESEARCH_SAY[8][0], "why": PILOT_RESEARCH_SAY[8][1], "kind": "research", "arg": 8})
-        steps.append({"say": PILOT_RESEARCH_SAY[2][0], "why": PILOT_RESEARCH_SAY[2][1], "kind": "research", "arg": 2})
-    if mission == 5:
-        steps.append({"say": PILOT_RESEARCH_SAY[4][0], "why": PILOT_RESEARCH_SAY[4][1], "kind": "research", "arg": 4})
-        steps.append({"say": PILOT_FIND_SAY["http"][0], "why": PILOT_FIND_SAY["http"][1], "kind": "find", "arg": "http"})
-    if mission == 6:
-        steps.append({"say": "looking for files holding the exact same data", "why": "duplicates are dead weight and risk", "kind": "dups", "arg": ""})
-        steps.append({"say": "arranging everything into the target's folder", "why": "one person, one folder, easy life", "kind": "arrange", "arg": ""})
-    return steps
-
-
-def pilot_parse(text, name, files):
-    words = []
-    for w in text.lower().split():
-        w2 = w.strip(",.!?;:")
-        if w2 != "":
-            words.append(w2)
-    steps = []
-    tgt = ""
-    for w in words:
-        for kn in known_names(files):
-            if w == kn.lower() and tgt == "":
-                tgt = kn
-    if tgt != "" and tgt != name:
-        steps.append({"say": "locking onto " + tgt + " first", "why": "you named it, i focus there", "kind": "target", "arg": tgt})
-    hits = []
-    for w in words:
-        if w in ("workup", "everything", "full", "auto", "research", "all"):
-            hits.append("workup")
-        if w in ("risk", "exposed", "exposure", "score", "leak"):
-            hits.append("risk")
-        if w in ("mail", "emails", "email"):
-            hits.append("mail")
-        if w in ("phone", "phones", "number", "numbers"):
-            hits.append("phone")
-        if w in ("name", "names", "username", "usernames", "handle", "handles", "shape", "shapes", "imperson", "impersonator"):
-            hits.append("names")
-        if w in ("web", "link", "links", "url", "urls", "online", "search"):
-            hits.append("web")
-        if w in ("clean", "dup", "dups", "double", "doubles", "tidy", "arrange", "sort", "folder"):
-            hits.append("clean")
-        if w in ("recent", "when", "timeline", "history", "story"):
-            hits.append("story")
-        if w in ("stats", "stat", "size", "count", "counts"):
-            hits.append("stats")
-    picks = []
-    finds = []
-    tails = []
-    fresh_hits = []
-    for h in hits:
-        if h not in fresh_hits:
-            fresh_hits.append(h)
-    for h in fresh_hits:
-        if h == "workup":
-            picks.append(9)
-            tails.append("risk")
-        if h == "risk":
-            steps.append({"say": "reading the fast facts first", "why": "context before the score", "kind": "who", "arg": ""})
-            tails.append("risk")
-        if h == "mail":
-            picks.append(7)
-            finds.append("@")
-        if h == "phone":
-            picks.append(7)
-            finds.append("+")
-        if h == "names":
-            picks.append(8)
-            picks.append(2)
-        if h == "web":
-            picks.append(4)
-            finds.append("http")
-        if h == "clean":
-            steps.append({"say": "looking for files holding the exact same data", "why": "duplicates are dead weight", "kind": "dups", "arg": ""})
-            steps.append({"say": "arranging everything into the target's folder", "why": "one person, one folder", "kind": "arrange", "arg": ""})
-        if h == "story":
-            steps.append({"say": "reading the newest saved events", "why": "the quick story before the full one", "kind": "recent", "arg": ""})
-            picks.append(3)
-        if h == "stats":
-            tails.append("stats")
-    fresh = []
-    for p in picks:
-        if p not in fresh:
-            fresh.append(p)
-    for p in fresh:
-        steps.append({"say": PILOT_RESEARCH_SAY[p][0], "why": PILOT_RESEARCH_SAY[p][1], "kind": "research", "arg": p})
-    for w in ("@", "+", "http"):
-        if w in finds:
-            steps.append({"say": PILOT_FIND_SAY[w][0], "why": PILOT_FIND_SAY[w][1], "kind": "find", "arg": w})
-    fresh_tails = []
-    for tl in tails:
-        if tl not in fresh_tails:
-            fresh_tails.append(tl)
-    for tl in fresh_tails:
-        steps.append({"say": PILOT_TAIL_SAY[tl][0], "why": PILOT_TAIL_SAY[tl][1], "kind": tl, "arg": ""})
-    if len(steps) == 1 and steps[0]["kind"] == "target":
-        steps.append({"say": "reading the fast facts on " + tgt, "why": "always start with what you hold", "kind": "who", "arg": ""})
-    if len(steps) == 0:
-        return None
-    return steps
-
-
-def pilot_do_step(step, name, files):
-    kind = step["kind"]
-    arg = step["arg"]
-    out = {"lines": [], "files": None, "name": None, "finds": None}
-    if kind == "who":
-        out["lines"] = who_lines(name, files)
-    if kind == "risk":
-        out["lines"] = risk_lines(files)
-    if kind == "stats":
-        out["lines"] = stats_lines(files)
-    if kind == "recent":
-        out["lines"] = recent_lines(files)
-    if kind == "dups":
-        out["lines"] = dups_lines(files)
-    if kind == "find":
-        out["lines"] = find_lines(arg, files)
-    if kind == "target":
-        found = find_name_files(arg)
-        if len(found) > 0:
-            out["lines"] = target_lines(arg, files)
-            out["name"] = arg
-            out["files"] = found
+def step_domains(a, res):
+    if requests == None:
+        print("  " + D + "no requests lib, domains skipped" + R)
+        return
+    doms = []
+    for e2 in res["emails"]:
+        if e2.get("kind") == "own domain":
+            doms.append(str(e2.get("addr", "")).split("@", 1)[1])
+    org = a.get("org", "").strip()
+    so = squash(org)
+    if so != "" and len(so) >= 4:
+        doms += [so + ".com", so + ".org"]
+        low = org.lower()
+        if "univer" in low or "school" in low or "college" in low:
+            doms += [so + ".ac.uk", so + ".edu"]
+    doms = [d2 for d2 in dict.fromkeys(doms) if "." in d2][:4]
+    if len(doms) == 0:
+        print("  " + D + "no own-domain emails and no org to guess from, domains skipped" + R)
+        return
+    print("  " + D + "domain records and homepages for: " + R + C + ", ".join(doms) + R)
+    for dom in doms:
+        rec = {"domain": dom, "emails": [], "social": []}
+        print("  " + C + dom + R)
+        d = json_get("https://rdap.org/domain/" + dom, 10)
+        if d != None and d.get("ldhName"):
+            evs = {str(x.get("eventAction", "")): str(x.get("date", ""))[:10] for x in d.get("events", [])}
+            rec["registered"] = evs.get("registration", "")
+            rec["changed"] = evs.get("last changed", "")
+            rec["status"] = ", ".join(str(x) for x in d.get("status", [])[:3])
+            rec["nameservers"] = [str(x.get("ldhName", "")) for x in d.get("nameservers", [])[:4]]
+            rec["registrar"] = registrar_of(d)
+            print("      " + D + "registered " + (rec["registered"] or "?") + (("  by " + rec["registrar"]) if rec["registrar"] else "") + "  status " + (rec["status"] or "?") + R)
+            if len(rec["nameservers"]) > 0:
+                print("      " + D + "nameservers: " + ", ".join(rec["nameservers"]) + R)
+            if rec["registered"]:
+                res["timeline"].append({"when": rec["registered"], "what": "domain " + dom + " registered"})
         else:
-            out["lines"] = [CYL + "no files for " + arg + ", keeping the target as is" + CX]
-    if kind == "arrange":
-        safe, moved = arrange_folder(name)
-        if safe == "":
-            out["lines"] = [CYL + "nothing to arrange, no target folder yet" + CX]
+            rec["rdap"] = False
+            print("      " + D + "rdap says nothing (unregistered or the lookup was blocked)" + R)
+        r = geturl("https://" + dom, 10)
+        if r != None and r.status_code == 200:
+            ttl = page_title(r.text)
+            rec["site_title"] = ttl
+            rec["emails"] = emails_in(r.text)
+            rec["social"] = social_in(r.text)
+            print("      " + D + "homepage live: " + (ttl[:70] or "(no title)") + R)
+            if len(rec["emails"]) > 0:
+                print("      " + GB + "emails on the page: " + ", ".join(rec["emails"][:5]) + R)
+            if len(rec["social"]) > 0:
+                print("      " + D + "social links on the page: " + ", ".join(rec["social"][:5]) + R)
+        res["domains"].append(rec)
+        time.sleep(random.randint(3, 6) / 10)
+    res["counts"]["domains"] = len(res["domains"])
+    print()
+
+def step_pastes(a, res):
+    if requests == None:
+        print("  " + D + "no requests lib, paste dig skipped" + R)
+        return
+    needles = [h for h in res["handles"][:2]]
+    if len(res["emails"]) > 0:
+        needles.append(str(res["emails"][0].get("addr", "")))
+    needles = [n2 for n2 in needles if n2 != ""]
+    if len(needles) == 0:
+        print("  " + D + "no handle or email to dig for, paste dig skipped" + R)
+        return
+    print("  " + D + "digging paste sites for: " + R + C + ", ".join(needles) + R)
+    hitsn = 0
+    for n2 in needles:
+        for label, site in PASTEBINS[:3]:
+            got = ddg_lookup('"' + n2 + '" ' + site)
+            for r2 in got[:3]:
+                res["web"].append([r2[0], r2[1], r2[2], "paste: " + label])
+                hitsn = hitsn + 1
+            if hitsn > 12:
+                break
+        if hitsn > 12:
+            break
+        time.sleep(random.randint(2, 4) / 10)
+    res["counts"]["pastes"] = hitsn
+    if hitsn == 0:
+        print("  " + tag("meh") + " nothing of theirs turned up on the paste sites (or the search engine hid it)")
+    else:
+        print("  " + tag("ok") + " " + str(hitsn) + " paste hit(s) added to the web pile, read them before they vanish")
+    print()
+
+def step_wiki(a, res):
+    name = a.get("name", "").strip()
+    if name == "" or requests == None:
+        print("  " + D + "no name, wiki check skipped" + R)
+        return
+    print("  " + D + "checking wikipedia and wikidata for: " + R + C + name + R)
+    wn = 0
+    d = json_get("https://en.wikipedia.org/w/api.php?action=opensearch&search=" + name.replace(" ", "+") + "&limit=4&format=json", 8)
+    if d != None and isinstance(d, list) and len(d) > 3:
+        for t2, u2 in zip(d[1], d[3]):
+            res["web"].append([str(t2), str(u2), "wikipedia", "wiki: " + name])
+            wn = wn + 1
+            print("  " + tag("ok") + " wikipedia: " + W + str(t2)[:66] + R)
+    d = json_get("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=" + name.replace(" ", "+") + "&language=en&format=json&limit=4", 8)
+    if d != None:
+        for x in (d.get("search") or []):
+            res["mentions"].append({"src": "wikidata", "q": name, "title": str(x.get("label", "")) + " -- " + str(x.get("description", ""))[:80],
+                                    "sub": "wikidata", "link": str(x.get("concepturi", ""))})
+            wn = wn + 1
+            print("  " + tag("ok") + " wikidata: " + W + str(x.get("label", ""))[:40] + R + D + "  " + str(x.get("description", ""))[:60] + R)
+    res["counts"]["wiki"] = wn
+    if wn == 0:
+        print("  " + tag("meh") + " no wiki matches on the name, good to know they are not notable yet")
+    print()
+
+def step_wayback(a, res):
+    if requests == None or len(res["handles"]) == 0:
+        print("  " + D + "nothing to archive-check, skipped" + R)
+        return
+    hosts = [("github.com/{}", "github"), ("twitter.com/{}", "twitter"), ("instagram.com/{}", "instagram"), ("facebook.com/{}", "facebook")]
+    print("  " + D + "asking the wayback machine for archived copies of their profile pages" + R)
+    foundn = 0
+    for h in res["handles"][:2]:
+        for tpl, name in hosts:
+            url = tpl.format(h)
+            d = json_get("https://archive.org/wayback/available?url=" + url, 8)
+            if d != None:
+                snap = (d.get("archived_snapshots") or {}).get("closest") or {}
+                if snap.get("available"):
+                    ts = str(snap.get("timestamp", ""))
+                    when2 = (ts[:4] + "-" + ts[4:6] + "-" + ts[6:8]) if len(ts) == 14 else ts
+                    res["wayback"].append({"handle": h, "site": name, "url": url, "snapshot": str(snap.get("url", "")), "when": when2})
+                    foundn = foundn + 1
+                    print("  " + tag("ok") + " " + name + "/" + h + R + D + "  archived " + when2 + "  " + str(snap.get("url", ""))[:66] + R)
+            time.sleep(random.randint(2, 4) / 10)
+    res["counts"]["wayback"] = foundn
+    if foundn == 0:
+        print("  " + tag("meh") + " no archived copies of these profile pages")
+    else:
+        print("  " + tag("ok") + " " + str(foundn) + " archived page(s), old snapshots show past usernames, bios and friend lists")
+    print()
+
+def step_again(a, res):
+    if requests == None:
+        print("  " + D + "no requests lib, second pass skipped" + R)
+        return
+    more = [s for s in res["shapes"] if s not in res["handles"]][:4]
+    if len(more) == 0:
+        print("  " + D + "no spare handle variants, second pass skipped" + R)
+        return
+    pool = pick_sites(a)[:6]
+    total = len(more) * len(pool)
+    print("  " + D + "second pass with the other variants: " + R + C + ", ".join(more) + R + D + " (" + str(total) + " checks)" + R)
+    found = 0
+    maybe = 0
+    done = 0
+    base_words = [w for w in a.get("name", "").lower().split() if len(w) >= 3]
+    for h in more:
+        hwords = base_words + [w for w in re.split(r"[^a-z0-9]+", h) if len(w) >= 3]
+        for s in pool:
+            done = done + 1
+            url = s[1].format(h)
+            r = geturl(url, 6)
+            code = r.status_code if r != None else 0
+            sys.stdout.write("\r  " + pbar(done, total) + "   ")
+            sys.stdout.flush()
+            if code == 200:
+                ttl = page_title(r.text)
+                kind = classify(ttl, hwords)
+                if kind == "hit":
+                    res["site_hits"].append([s[0], url, ttl, meta_of(r.text)])
+                    found = found + 1
+                    show_hit(s[0], url, ttl)
+                elif kind == "maybe":
+                    res["site_hits"].append([s[0], url, ttl + " (generic title, maybe)", ""])
+                    maybe = maybe + 1
+            time.sleep(random.randint(2, 4) / 10)
+    print("\r" + " " * 60 + "\r  " + pbar(done, total))
+    res["counts"]["second"] = found
+    if found == 0 and maybe == 0:
+        print("  " + tag("meh") + " the spare variants came up empty too")
+    elif found == 0:
+        print("  " + tag("meh") + " no solid hits on the spare variants, " + str(maybe) + " generic-title page(s)")
+    else:
+        print("  " + tag("ok") + " " + str(found) + " more live profile(s) from the second pass")
+    print()
+
+def step_timeline(a, res):
+    tl = []
+    for y in birth_years(a):
+        tl.append({"when": y, "what": "birth year guess"})
+    for d2 in res["deep"]:
+        if d2.get("since"):
+            tl.append({"when": str(d2["since"])[:10], "what": str(d2.get("site", "?")) + " account for " + str(d2.get("handle", "?"))})
+    for d2 in res["domains"]:
+        if d2.get("registered"):
+            tl.append({"when": str(d2["registered"]), "what": "domain " + str(d2.get("domain", "")) + " registered"})
+    for w2 in res["wayback"]:
+        if w2.get("when"):
+            tl.append({"when": str(w2["when"]), "what": "archive snapshot of " + str(w2.get("site", "")) + "/" + str(w2.get("handle", ""))})
+    tl = [x for x in tl if x["when"] != ""]
+    tl.sort(key=lambda x: x["when"])
+    if len(tl) == 0:
+        print("  " + D + "no dates turned up anywhere, timeline empty" + R)
+        return
+    print("  " + str(len(tl)) + " dated event(s), oldest first:")
+    for x in tl:
+        print("    " + C + str(x["when"]) + R + "  " + W + str(x["what"])[:64] + R)
+    res["timeline"] = tl
+    res["counts"]["timeline"] = len(tl)
+    print()
+
+def step_report(a, res):
+    tname = safe_name(target_of(a, res))
+    stamp = str(datetime.datetime.now())[:16]
+    L = []
+    L.append("easy mode report -- " + str(target_of(a, res)))
+    L.append("made " + stamp + " by osint.py, everything below came from public pages")
+    L.append("")
+    L.append("-- answers given")
+    for key, label, prompt, hint in QUESTIONS:
+        v = a.get(key, "")
+        if v != "":
+            L.append("  " + label + ": " + v)
+    if len(res["years"]) > 0:
+        L.append("  birth year guesses: " + ", ".join(res["years"]))
+    if res.get("names"):
+        L.append("  name apis: " + json.dumps(res["names"], ensure_ascii=False))
+    if len(res["notes"]) > 0:
+        L.append("")
+        L.append("-- notes from the run")
+        for n2 in res["notes"]:
+            L.append("  * " + str(n2))
+    if len(res["shapes"]) > 0:
+        L.append("")
+        L.append("-- handle shapes tried")
+        L.append("  " + ", ".join(res["shapes"]))
+    if len(res["site_hits"]) > 0:
+        L.append("")
+        L.append("-- profiles found")
+        for s2 in res["site_hits"]:
+            L.append("  " + str(s2[0]) + "  " + str(s2[1]))
+            if len(s2) > 2 and s2[2]:
+                L.append("      " + str(s2[2]))
+    if len(res["emails"]) > 0:
+        L.append("")
+        L.append("-- emails")
+        for e2 in res["emails"]:
+            bits2 = [str(e2.get("kind", ""))]
+            if e2.get("gravatar"):
+                bits2.append("gravatar exists")
+            if (e2.get("rep") or {}).get("reputation"):
+                bits2.append("rep " + str(e2["rep"]["reputation"]))
+            L.append("  " + str(e2.get("addr", "")) + "  (" + ", ".join(bits2) + ")")
+            for b2 in (e2.get("breaches") or [])[:10]:
+                L.append("      in breach: " + str(b2))
+    if len(res["mailvars"]) > 0:
+        L.append("")
+        L.append("-- email guesses that look real (gravatar oracle)")
+        for m2 in res["mailvars"]:
+            L.append("  " + str(m2.get("addr", "")))
+    if len(res["phones"]) > 0:
+        L.append("")
+        L.append("-- numbers")
+        for p2 in res["phones"]:
+            L.append("  " + str(p2.get("number", "")) + "  " + str(p2.get("country", "")) + (("  " + str(p2.get("type"))) if p2.get("type") else ""))
+    if len(res["deep"]) > 0:
+        L.append("")
+        L.append("-- api records")
+        for d2 in res["deep"]:
+            rest2 = {k2: v2 for k2, v2 in d2.items() if k2 not in ("site", "handle")}
+            L.append("  " + str(d2.get("site", "?")) + " / " + str(d2.get("handle", "?")) + ": " + json.dumps(rest2, ensure_ascii=False))
+    if len(res["mentions"]) > 0:
+        L.append("")
+        L.append("-- mentions in public talk")
+        for m2 in res["mentions"][:20]:
+            L.append("  [" + str(m2.get("src", "")) + "] " + str(m2.get("title", ""))[:90])
+            L.append("      " + str(m2.get("link", "")))
+    if len(res["domains"]) > 0:
+        L.append("")
+        L.append("-- domains")
+        for d2 in res["domains"]:
+            L.append("  " + str(d2.get("domain", "")) + "  registered " + str(d2.get("registered", "?")) + (("  by " + str(d2.get("registrar"))) if d2.get("registrar") else ""))
+            for e3 in (d2.get("emails") or [])[:6]:
+                L.append("      email found on page: " + str(e3))
+    if len(res["wayback"]) > 0:
+        L.append("")
+        L.append("-- archived pages")
+        for w2 in res["wayback"]:
+            L.append("  " + str(w2.get("site", "")) + "/" + str(w2.get("handle", "")) + "  snapshot " + str(w2.get("when", "")))
+            L.append("      " + str(w2.get("snapshot", "")))
+    if len(res["timeline"]) > 0:
+        L.append("")
+        L.append("-- timeline")
+        for x2 in res["timeline"]:
+            L.append("  " + str(x2.get("when", "")) + "  " + str(x2.get("what", "")))
+    if len(res["relme"]) > 0:
+        L.append("")
+        L.append("-- self-declared (rel=me) profile links")
+        for r4 in res["relme"]:
+            L.append("  " + str(r4[0]) + " -> " + str(r4[1]))
+    if len(res["web"]) > 0:
+        L.append("")
+        L.append("-- web links (" + str(len(res["web"])) + ", first 30)")
+        for w3 in res["web"][:30]:
+            L.append("  " + str(w3[0])[:80])
+            L.append("      " + str(w3[1]))
+    if len(res["dorks"]) > 0:
+        L.append("")
+        L.append("-- dorks to run by hand")
+        for d3 in res["dorks"]:
+            L.append("  [" + str(d3[0]) + "] " + str(d3[1]))
+    if len(res["recall"]) > 0:
+        L.append("")
+        L.append("-- older lab runs on this target")
+        for r3 in res["recall"]:
+            L.append("  " + str(r3.get("when", "")) + "  sites: " + ", ".join(str(x) for x in r3.get("sites", [])[:8]))
+    try:
+        rname = "easy_report_" + tname + ".txt"
+        f = open(rname, "w", encoding="utf-8")
+        f.write("\n".join(L))
+        f.close()
+        res["extras"].append(rname)
+        print(" " + tag("ok") + " report written: " + C + rname + R + D + " (" + str(len(L)) + " lines, the ai mode and future you can read it)" + R)
+    except:
+        print(" " + RD + "couldnt write the report file" + R)
+    cname = "easy_hits_" + tname + ".csv"
+    rows = ['"site","url","title"']
+    for s2 in res["site_hits"]:
+        def q2(x):
+            return '"' + str(x).replace('"', '""') + '"'
+        rows.append(",".join([q2(s2[0]), q2(s2[1]), q2(s2[2] if len(s2) > 2 else "")]))
+    try:
+        f = open(cname, "w", encoding="utf-8")
+        f.write("\n".join(rows))
+        f.close()
+        res["extras"].append(cname)
+        print(" " + tag("ok") + " hits csv: " + C + cname + R + D + " (" + str(len(rows) - 1) + " rows, opens in any spreadsheet)" + R)
+    except:
+        pass
+    print()
+
+def next_moves(a, res):
+    moves = []
+    for s2 in res["site_hits"]:
+        if "generic title" in str(s2[2]):
+            moves.append("open " + str(s2[1]) + " by hand, the page title was too generic to trust")
+            break
+    gravn = [e2 for e2 in res["emails"] if e2.get("gravatar")]
+    if len(gravn) > 0:
+        moves.append("run the breach doors on " + str(gravn[0]["addr"]) + ", a live gravatar means that mailbox is real")
+    breached = [e2 for e2 in res["emails"] if e2.get("breaches")]
+    if len(breached) > 0:
+        moves.append("the breach list for " + str(breached[0]["addr"]) + " is in the payload, each breach name leads to what leaked")
+    if len(res["mailvars"]) > 0:
+        moves.append("the guessed addresses with gravatars are worth checking as recovery emails, carefully and only where you have the right to")
+    if len(res["wayback"]) > 0:
+        moves.append("open the archived snapshots, old bios and usernames tell a lot")
+    if len(res["domains"]) > 0:
+        moves.append("check the domain records in the payload, registration dates and nameservers narrow down who runs it")
+    if len(res["web"]) > 0:
+        moves.append("read the top web links, snippets often name the workplace or school")
+    if len(res["relme"]) > 0:
+        moves.append("follow the self-declared (rel=me) links, those connect profiles the person confirmed themselves")
+    if len(res["deep"]) > 0:
+        moves.append("github commit emails and keybase proofs are already in the payload, they often expose more handles")
+    if len(res["mentions"]) > 0:
+        moves.append("read the mentions list, reddit and hn threads often drop old usernames and places")
+    if res.get("names"):
+        moves.append("the name apis read the first name as " + str(res["names"].get("gender", "?")) + ", around " + str(res["names"].get("avg_age", "?")) + " years old on average -- sanity-check that against your guess")
+    if len(res["recall"]) > 0:
+        moves.append("you ran this target before, compare the site lists between runs to spot new accounts")
+    if len(res["avatar"]) > 0:
+        moves.append("the avatar is saved as " + str(res["avatar"]) + ", run it through a reverse image search from your own machine")
+    if len(moves) == 0:
+        moves.append("not much landed this run. add keywords, old usernames or a city and go again, the lab file remembers this one")
+    print()
+    print(" " + HC + "what i would do next" + R)
+    for m2 in moves[:6]:
+        print("  " + C + "->" + R + " " + m2)
+    print()
+
+def step_cross(a, res):
+    checks = 0
+    agreed = 0
+    print("  " + D + "cross-checking what the apis found against what you told me" + R)
+    name = a.get("name", "").strip().lower()
+    city = a.get("city", "").strip().lower()
+    have = [str(e2.get("addr", "")).lower() for e2 in res["emails"]]
+    for d2 in res["deep"]:
+        site = str(d2.get("site", ""))
+        fname = str(d2.get("name") or "")
+        if fname != "" and name != "":
+            checks = checks + 1
+            if fname.lower().split()[0] in name or name in fname.lower():
+                agreed = agreed + 1
+                print("  " + tag("ok") + " " + site + " says their name is " + W + fname + R + D + " -- fits what you gave" + R)
+            else:
+                print("  " + tag("warn") + " " + site + " says their name is " + W + fname + R + D + " -- doesnt match, could be someone else or a nickname" + R)
+                res["notes"].append(site + " name mismatch: " + fname)
+        loc = str(d2.get("loc") or "")
+        if loc != "" and city != "":
+            checks = checks + 1
+            if city.split(",")[0].strip() in loc.lower() or loc.lower() in city:
+                agreed = agreed + 1
+                print("  " + tag("ok") + " " + site + " location " + W + loc + R + D + " -- matches your city" + R)
+            else:
+                print("  " + tag("hmm") + " " + site + " location " + W + loc + R + D + " -- doesnt match " + city + ", maybe they moved or it is a different person" + R)
+                res["notes"].append(site + " location difference: " + loc)
+        mails2 = [str(d2.get("mail") or "")] + [str(x) for x in (d2.get("commit_mails") or [])]
+        for e2 in mails2:
+            if "@" in e2 and e2.lower() not in have:
+                local, dom = e2.lower().split("@", 1)
+                kind3 = "throwaway" if dom in DISPOSABLE else ("free mail" if dom in FREEPROV else "own domain")
+                res["emails"].append({"addr": e2.lower(), "kind": kind3 + ", found by the apis", "gravatar": False, "profile": {}, "rep": {}})
+                have.append(e2.lower())
+                checks = checks + 1
+                print("  " + tag("ok") + " new email discovered: " + B + e2.lower() + R + D + "  (" + site + ", " + kind3 + ")" + R)
+    if checks == 0:
+        print("  " + D + "nothing found yet to cross-check" + R)
+    else:
+        print("  " + tag("info") + " " + str(agreed) + " of " + str(checks) + " checks agreed with your answers, disagreements noted for the report")
+        res["counts"]["cross"] = checks
+    print()
+
+def step_faces(a, res):
+    if requests == None:
+        print("  " + D + "no requests lib, face search skipped" + R)
+        return
+    urls = []
+    for e2 in res["emails"]:
+        if e2.get("gravatar"):
+            urls.append("https://www.gravatar.com/avatar/" + md5hash(str(e2["addr"])) + "?s=400")
+            break
+    if res["avatar"] != "":
+        urls.append("(saved locally as " + res["avatar"] + ", reverse image it straight from the file)")
+    if len(urls) == 0:
+        print("  " + D + "no avatar of theirs turned up, face search skipped" + R)
+        return
+    print("  " + D + "reverse image doors for their picture:" + R)
+    for u2 in urls:
+        if u2.startswith("http"):
+            print("      " + C + "yandex".ljust(8) + R + " https://yandex.com/images/search?rpt=imageview&url=" + u2)
+            print("      " + C + "bing".ljust(8) + R + " https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:" + u2)
+            print("      " + C + "google".ljust(8) + R + " https://www.google.com/search?q=" + qurl(u2) + "&tbm=isch")
+            for label, link in (("yandex", "https://yandex.com/images/search?rpt=imageview&url=" + u2), ("bing", "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:" + u2)):
+                res["dorks"].append(["face " + label, u2, link])
         else:
-            out["lines"] = [CG + "tucked " + str(len(moved)) + " file(s) into " + CX + CY + safe + "/" + CX]
-            for m in moved:
-                out["lines"].append("  " + CD + "- " + CX + CW + m + CX)
-    if kind == "research":
-        lines, newfiles, finds = run_research(arg, name, files)
-        out["lines"] = lines
-        out["files"] = newfiles
-        out["finds"] = finds
+            print("      " + D + u2 + R)
+    print("  " + D + "a hit on those finds every site that ever reused the same picture" + R)
+    print()
+
+STEPS = {"recall": step_recall, "read": step_read, "names": step_names, "shapes": step_shapes, "sweep": step_sweep,
+         "deep": step_deep, "mentions": step_mentions, "cross": step_cross, "mails": step_mails, "faces": step_faces,
+         "mailvars": step_mailvars, "domains": step_domains, "phone": step_phone, "web": step_web, "dorks": step_dorks,
+         "pastes": step_pastes, "wiki": step_wiki, "wayback": step_wayback, "again": step_again,
+         "timeline": step_timeline, "report": step_report}
+
+def end_chart(res):
+    sect("results")
+    counts = res["counts"]
+    total = sum(counts.values())
+    if total == 0:
+        print("  " + D + "everything came back empty this run" + R)
+    else:
+        biggest = max(max(counts.values()), 1)
+        for k in counts:
+            fill = int(round(24 * counts[k] / biggest))
+            col = pick(NAMEPAL)
+            print("  " + col + k.ljust(8) + R + " " + col + ("*" * fill) + R + D + ("*" * (24 - fill)) + R + " " + str(counts[k]))
+    print("  " + D + "total: " + R + W + str(len(res["site_hits"])) + R + D + " profiles, " + W + str(len(res["web"])) + R + D + " links, " + W + str(len(res["deep"])) + R + D + " api records, " + W + str(len(res["mentions"])) + R + D + " mentions, " + W + str(len(res["notes"])) + R + D + " notes" + R)
+    print("  " + D + "lab file now holds " + str(len(lab_load())) + " target(s) for later runs" + R)
+    print()
+
+def safe_name(s):
+    return (re.sub(r"[^a-z0-9]", "_", s.lower()).strip("_")[:24]) or "target"
+
+def target_of(a, res):
+    cands = [a.get("name", "").strip(), (res["handles"][0] if res["handles"] else ""),
+             (answer_list(a, "emails")[0].split("@")[0] if answer_list(a, "emails") else "")]
+    return next((x for x in cands if x != ""), "target")
+
+def save_all(payload):
+    files = []
+    stamp = str(datetime.datetime.now())[:16]
+    aname, rname = "easy_answers.json", "easy_osint_" + safe_name(payload.get("target", "target")) + ".json"
+    payload["files"] = [aname, rname]
+    payload["when"] = stamp
+    try:
+        f = open(aname, "w", encoding="utf-8")
+        json.dump({"when": stamp, "target": payload["target"], "answers": payload["answers"]}, f, indent=2, ensure_ascii=False)
+        f.close()
+        files.append(aname)
+    except:
+        print(" " + RD + "couldnt write " + aname + ", folder read only?" + R)
+    try:
+        f = open(rname, "w", encoding="utf-8")
+        json.dump(payload, f, indent=2, ensure_ascii=False)
+        f.close()
+        files.append(rname)
+        print(" " + tag("ok") + " saved " + C + rname + R + D + " (ai mode reads this one) and " + C + aname + R)
+    except:
+        print(" " + RD + "couldnt write " + rname + ", the run happened but the file didnt" + R)
+    lab_save({"when": stamp, "target": payload.get("target", "target"),
+              "city": payload.get("answers", {}).get("city", ""),
+              "handles": list(dict.fromkeys(answer_list(payload["answers"], "usernames") + payload.get("shapes", [])[:3])),
+              "emails": answer_list(payload["answers"], "emails"),
+              "phones": answer_list(payload["answers"], "phones"),
+              "sites": [s[0] for s in payload.get("site_hits", [])],
+              "files": payload.get("files", []),
+              "extras": payload.get("extra_files", [])})
+    return files
+
+def probe_data(a):
+    res = new_results()
+    res["shapes"] = shapes_for(a)
+    res["handles"] = best_handles(a)
+    out = {"probe": True, "when": str(datetime.datetime.now())[:16], "target": target_of(a, res),
+           "deep": [], "mails": [], "shapes": res["shapes"], "notes": []}
+    if requests == None:
+        out["notes"].append("no requests lib on this machine, live checks skipped, shapes only")
+        return out
+    for h in res["handles"]:
+        d = json_get("https://api.github.com/users/" + h)
+        if d != None and d.get("message") == None:
+            out["deep"].append({"site": "github", "handle": h, "name": d.get("name"), "loc": d.get("location"), "repos": d.get("public_repos"), "since": str(d.get("created_at", ""))[:10]})
+            out["deep"].append({"site": "github", "handle": h, "name": d.get("name"), "loc": d.get("location"), "repos": d.get("public_repos"), "since": str(d.get("created_at", ""))[:10]})
+        d = json_get("https://www.reddit.com/user/" + h + "/about.json")
+        if d != None and (d.get("data") or {}).get("id"):
+            out["deep"].append({"site": "reddit", "handle": h, "karma": d["data"].get("total_karma")})
+            out["deep"].append({"site": "reddit", "handle": h, "karma": d["data"].get("total_karma")})
+        d = json_get("https://mastodon.social/api/v1/accounts/lookup?acct=" + h)
+        if d != None and d.get("id"):
+            out["deep"].append({"site": "mastodon", "handle": h, "name": d.get("display_name"), "posts": d.get("statuses_count")})
+            out["deep"].append({"site": "mastodon", "handle": h, "name": d.get("display_name"), "posts": d.get("statuses_count")})
+        d = json_get("https://gitlab.com/api/v4/users?username=" + h)
+        if d != None and isinstance(d, list) and len(d) > 0:
+            out["deep"].append({"site": "gitlab", "handle": h, "name": d[0].get("name"), "state": d[0].get("state")})
+            out["deep"].append({"site": "gitlab", "handle": h, "name": d[0].get("name"), "state": d[0].get("state")})
+        d = json_get("https://api.chess.com/pub/player/" + h)
+        if d != None and d.get("player_id"):
+            out["deep"].append({"site": "chess", "handle": h, "name": d.get("name"), "title": d.get("title")})
+            out["deep"].append({"site": "chess", "handle": h, "name": d.get("name"), "title": d.get("title")})
+    for addr in [x.strip().lower() for x in answer_list(a, "emails")][:3]:
+        if "@" not in addr:
+            continue
+        local, dom = addr.split("@", 1)
+        rec = {"addr": addr, "kind": "throwaway" if dom in DISPOSABLE else ("free mail" if dom in FREEPROV else "own domain"), "gravatar": False, "breaches": []}
+        r = geturl("https://www.gravatar.com/avatar/" + md5hash(addr) + "?d=404&s=40", 6)
+        rec["gravatar"] = r != None and r.status_code == 200
+        xb = json_get("https://api.xposedornot.com/v1/check-email/" + addr, 8)
+        if xb != None and str(xb.get("exposed", "")).lower() == "true":
+            brs = ((xb.get("breaches_summary") or {}).get("breaches")) or (xb.get("breaches") or [])
+            rec["breaches"] = [str(x) for x in brs[:8]]
+        out["mails"].append(rec)
+        out["mails"].append(rec)
     return out
 
-
-def run_pilot(name, files):
+def ai_handoff(files, payload=None):
+    if len(files) < 2:
+        return
     print()
-    print(" " + CD + "────────" + CX + " " + CY + CB + "THE PILOT" + CX + " " + CD + "────────" + CX)
-    print(" " + CD + "you talk, i work. pick a mission, or say it in your own" + CX)
-    print(" " + CD + "words. i build a plan, show it to you, and only run it" + CX)
-    print(" " + CD + "when you say go. every step shows up right here." + CX)
-    print()
-    cur = name
-    held = files
-    print(" " + CW + "the missions:" + CX)
-    i = 1
-    for m in PILOT_MISSIONS:
-        print(" " + CY + str(i) + "." + CX + " " + CW + m[0] + CX + CD + " - " + m[1] + CX)
-        i = i + 1
-    print()
-    while True:
-        print(" " + CD + "pick 1-7, or say a mission in your own words. " + CX + CY + "q" + CX + CD + " leaves" + CX)
+    try:
+        b = input(" " + D + "run ai mode on them now? enter = yes, n = no: " + R).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        b = "n"
+    if b.startswith("n"):
+        print(" " + D + "ok, they're saved in this folder, the " + C + "ai" + R + D + " command can read them later" + R)
+        print()
+        return
+    mod = None
+    try:
+        import importlib.util
+        exact = os.path.join(os.path.dirname(os.path.abspath(__file__)), "AI.py")
+        spec = importlib.util.spec_from_file_location("AI", exact)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception:
+        mod = None
+    if mod != None and hasattr(mod, "run_mode"):
         try:
-            a = input(" " + CY + CB + "pilot" + CX + CD + " > " + CX).strip()
-        except EOFError:
-            print()
-            return cur, held
-        except KeyboardInterrupt:
-            print()
-            return cur, held
-        if a.lower() in ("q", "quit", "exit", "back", "leave"):
-            print(" " + CD + "pilot standing down, back to the ai prompt" + CX)
-            print()
-            return cur, held
-        if a == "":
-            continue
-        steps = []
-        mission = ""
-        digits = ""
-        for ch in a:
-            if ch.isdigit():
-                digits = digits + ch
-        if digits != "" and int(digits) >= 1 and int(digits) <= 7 and len(a) <= 2:
-            if int(digits) == 7:
-                print(" " + CD + "[pilot] tell me the mission in your own words, one line:" + CX)
-                try:
-                    a2 = input(" " + CY + CB + "pilot" + CX + CD + " your mission > " + CX).strip()
-                except EOFError:
-                    print()
-                    return cur, held
-                except KeyboardInterrupt:
-                    print()
-                    return cur, held
-                if a2 == "":
-                    continue
-                a = a2
+            if payload != None:
+                mod.run_mode(files, payload)
             else:
-                steps = pilot_steps_for(int(digits))
-                mission = PILOT_MISSIONS[int(digits) - 1][0]
-        if mission == "":
-            steps = pilot_parse(a, cur, held)
-            mission = "your mission"
-        if steps is None or len(steps) == 0:
-            print(" " + CYL + "[pilot] i couldn't map that to steps yet. i understand words like:" + CX)
-            print("   " + CD + "workup, risk, mail, phone, names, web, clean, story, stats, target" + CX)
-            print("   " + CD + "or pick a mission number 1-7" + CX)
-            print()
-            continue
-        print()
-        print(" " + CYL + "[pilot]" + CX + " " + CW + "mission: " + mission + CX + CD + ". here's my plan, " + CX + CY + str(len(steps)) + CX + CD + " step(s):" + CX)
-        i = 1
-        for s in steps:
-            print("   " + CY + str(i) + "." + CX + " " + CW + s["say"] + CX)
-            print("      " + CD + "why: " + s["why"] + CX)
-            i = i + 1
-        print(" " + CD + "[pilot] say " + CX + CY + "go" + CX + CD + " (or just enter) and i run it. anything else and i hold." + CX)
-        try:
-            ok = input(" " + CY + CB + "pilot" + CX + CD + " go? > " + CX).strip().lower()
-        except EOFError:
-            print()
-            return cur, held
+                mod.run_mode(files)
         except KeyboardInterrupt:
-            print()
-            return cur, held
-        if ok not in ("", "go", "g", "run", "yes", "y", "do it", "go go"):
-            print(" " + CD + "[pilot] holding. the plan stays on the table whenever you want it." + CX)
-            print()
-            continue
-        print()
-        got_brain = None
-        i = 0
-        for s in steps:
-            i = i + 1
-            print(" " + CY + "[pilot]" + CX + " " + CW + "step " + str(i) + "/" + str(len(steps)) + CX + CD + " - " + s["say"] + CX)
-            try:
-                out = pilot_do_step(s, cur, held)
-            except Exception as e:
-                print(" " + CRD + "[pilot] that step tripped (" + str(e) + "), skipping it and moving on" + CX)
-                print()
-                continue
-            show = out["lines"]
-            for ln in show[:8]:
-                print("   " + ln)
-            if len(show) > 8:
-                print("   " + CD + "... and " + str(len(show) - 8) + " more lines, the rest lives in the files (find/peek spill them)" + CX)
-            if out["name"]:
-                cur = out["name"]
-            if out["files"] is not None:
-                held = out["files"]
-            if out["finds"] is not None:
-                got_brain = (cur, out["finds"], held)
-            print(" " + CD + "[pilot] " + PILOT_DONE[(i - 1) % len(PILOT_DONE)] + CX)
-            print()
-        print(" " + CG + "[pilot] mission done." + CX + " " + CD + "everything i found is saved where research always saves it." + CX)
-        print()
-        if got_brain is not None:
-            print(" " + CD + "[pilot] and since research ran, the brain takes over now -" + CX)
-            print(" " + CD + "it answers questions about everything i just did. 1-7, or q to skip." + CX)
-            print()
-            run_brain(got_brain[0], got_brain[1], got_brain[2])
-
-
-def quick_facts(files):
-    names = []
-    users = []
-    emails = []
-    phones = []
-    burners = []
-    sites = []
-    links = []
-    odd = 0
-    for fname, d in all_data(files):
-        uniq_add(users, d.get("user"))
-        uniq_add(names, d.get("name"))
-        uniq_add(emails, d.get("addr"))
-        uniq_add(phones, d.get("number"))
-        if d.get("domkind") == "burner mail":
-            uniq_add(burners, d.get("addr"))
-        for fnd in d.get("found", []):
-            if type(fnd) == list and len(fnd) > 0:
-                uniq_add(sites, str(fnd[0]))
-        for sh in d.get("site_hits", []):
-            if type(sh) == list and len(sh) > 0:
-                uniq_add(sites, str(sh[0]))
-        for k2 in ("links", "got"):
-            for u2 in d.get(k2, []):
-                if type(u2) == list and len(u2) > 1:
-                    uniq_add(links, str(u2[1]))
-        for o2 in d.get("odd", []):
-            odd = odd + 1
-    events = collect_events(files)
-    facts = {"names": names, "users": users, "emails": emails, "phones": phones, "burners": burners, "sites": sites, "links": links, "odd": odd, "events": events}
-    return facts
-
-
-def ask_lines(qtext, name, files):
-    who = who_of(name, files, "them")
-    q = qtext.strip().lower()
-    facts = quick_facts(files)
-    lines = []
-    if q == "":
-        lines.append(section("ask"))
-        lines.append("  " + CD + "just ask in your own words. like:" + CX)
-        lines.append("    " + CY + "ask where does bob show up" + CX)
-        lines.append("    " + CY + "ask what emails do we have" + CX)
-        lines.append("    " + CY + "ask how exposed is bob" + CX)
-        lines.append("    " + CY + "ask what happened and when" + CX)
-        return lines
-    if q.startswith("how does") or q.startswith("what is") or q.startswith("what does") or q.startswith("what's") or q.startswith("how do i") or q.startswith("how to use"):
-        qw = " " + q.replace("'s", " ") + " "
-        for k in EXPLAINS:
-            if (" " + k + " ") in qw:
-                return explain_lines(k)
-    if "email" in q or "mail" in q:
-        lines.append(section("the mail picture"))
-        if len(facts["emails"]) == 0:
-            lines.append("  " + CD + "no email in any file i hold. nothing to read into" + CX)
-            lines.append("  " + CD + "one to fix: " + CX + CY + "hunt <username>" + CX + CD + " in the terminal, sweep files often carry mail" + CX)
-            return lines
-        lines.append("  " + CD + "i count " + CX + CY + str(len(facts["emails"])) + CX + CD + " email(s) on record: " + CX + CG + ", ".join(facts["emails"][:5]) + CX)
-        if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "and heads up: " + ", ".join(facts["burners"]) + " is throwaway mail, so there's a realer inbox hiding somewhere" + CX)
-        lines.append("  " + CD + "what i'd do with them: " + CX + CY + "trust" + CX + CD + " shows which ones hold up, " + CX + CY + "ask what looks suspicious" + CX + CD + " reads the gaps" + CX)
-        return lines
-    if "phone" in q or "number" in q:
-        lines.append(section("the phone picture"))
-        if len(facts["phones"]) == 0:
-            lines.append("  " + CD + "no phone anywhere in the files yet" + CX)
-            lines.append("  " + CD + "they hide on profile pages - " + CX + CY + "hunt <username>" + CX + CD + " and read the titles, or " + CX + CY + "peek --file <n>" + CX + CD + " a sweep file" + CX)
-            return lines
-        lines.append("  " + CD + "on record: " + CX + CG + ", ".join(facts["phones"][:4]) + CX)
-        lines.append("  " + CD + "a number is the loudest identifier a person can leak, " + CX + CY + "link <number> <other thing>" + CX + CD + " traces where it overlaps" + CX)
-        return lines
-    if "site" in q or "platform" in q or "where" in q or "account" in q or "profile" in q:
-        lines.append(section("where they show up"))
-        if len(facts["sites"]) == 0:
-            lines.append("  " + CD + "no platforms found in the files. run a sweep first: " + CX + CY + "hunt <username>" + CX + CD + " in the terminal" + CX)
-            return lines
-        lines.append("  " + CD + "the name answered on " + CX + CY + str(len(facts["sites"])) + CX + CD + " platform(s): " + CX + CG + ", ".join(facts["sites"][:8]) + CX)
-        if len(facts["sites"]) >= 4:
-            lines.append("  " + CD + "that's a wide print - same handle in many yards means the handle is the identity" + CX)
-        lines.append("  " + CD + "older copies live in the archive: " + CX + CY + "wayback <profile url>" + CX + CD + " in the terminal" + CX)
-        return lines
-    if "who" in q or "name" in q or "identity" in q:
-        lines.append(section("who this is"))
-        if len(facts["names"]) == 0 and len(facts["users"]) == 0:
-            lines.append("  " + CD + "no names or handles in the files yet, i can't answer that honestly" + CX)
-            return lines
-        if len(facts["names"]) > 0:
-            lines.append("  " + CD + "name(s) on record: " + CX + CG + ", ".join(facts["names"]) + CX)
-        if len(facts["users"]) > 0:
-            lines.append("  " + CD + "going by: " + CX + CG + ", ".join(facts["users"]) + CX + CD + " as handle(s)" + CX)
-        lines.append("  " + CD + "how solid that is: " + CX + CY + "trust" + CX + CD + " scores every fact by how many files back it up" + CX)
-        return lines
-    if "when" in q or "timeline" in q or "happen" in q or "story" in q or "history" in q:
-        events = facts["events"]
-        lines.append(section("what happened and when"))
-        if len(events) == 0:
-            lines.append("  " + CD + "no timestamps in any file, so: no story yet" + CX)
-            return lines
-        lines.append("  " + CD + "it opens with " + CX + CW + events[0][1] + CX + CD + " on " + CX + CYL + events[0][0] + CX)
-        lines.append("  " + CD + "the newest is " + CX + CW + events[-1][1] + CX + CD + " on " + CX + CYL + events[-1][0] + CX)
-        lines.append("  " + CD + "the whole run: " + CX + CY + str(len(events)) + CX + CD + " event(s). " + CX + CY + "recent" + CX + CD + " lists the last few, " + CX + CY + "menu" + CX + CD + " pick 3 sorts it all" + CX)
-        return lines
-    if "exposed" in q or "risk" in q or "score" in q or "safe" in q or "exposure" in q:
-        rows, total = risk_rows(files)
-        lines.append(section("how exposed"))
-        if total == 0:
-            lines.append("  " + CD + "nothing to score yet, the files are thin" + CX)
-            return lines
-        ranked = sorted(rows, key=lambda r: -r[1])
-        top = ranked[0]
-        lines.append("  " + CD + "the number is " + CX + CB + str(total) + "/100" + CX + CD + ", and the wide open door is " + CX + CW + top[0] + CX + CD + " (" + str(top[1]) + "/" + str(top[2]) + ")" + CX)
-        lines.append("  " + CD + top[3] + CX)
-        lines.append("  " + CD + "the full graph: " + CX + CY + "risk" + CX)
-        return lines
-    if "suspicious" in q or "weird" in q or "odd" in q or "burner" in q or "fake" in q:
-        lines.append(section("what smells"))
-        flags = 0
-        if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail, throwaway on purpose" + CX)
-            flags = flags + 1
-        if facts["odd"] > 0:
-            lines.append("  " + CYL + "- " + str(facts["odd"]) + " odd sweep result(s), that usually means blocked pages or ghost profiles" + CX)
-            flags = flags + 1
-        if len(facts["sites"]) > 0 and len(facts["emails"]) == 0:
-            lines.append("  " + CYL + "- platforms answered but zero mail, that gap is either care or burial" + CX)
-            flags = flags + 1
-        if flags == 0:
-            lines.append("  " + CG + "nothing smells off in what i hold" + CX)
-        return lines
-    if "many" in q or "much" in q or "count" in q or "how big" in q:
-        lines.append(section("the size of it"))
-        total = len(facts["names"]) + len(facts["users"]) + len(facts["emails"]) + len(facts["phones"]) + len(facts["sites"]) + len(facts["links"]) + len(facts["events"])
-        lines.append("  " + CD + "all together: " + CX + CG + CB + str(total) + CX + CD + " bit(s) - " + str(len(facts["sites"])) + " sites, " + str(len(facts["emails"])) + " mail, " + str(len(facts["phones"])) + " phone, " + str(len(facts["links"])) + " links, " + str(len(facts["events"])) + " events" + CX)
-        lines.append("  " + CD + "drawn in bars: " + CX + CY + "stats" + CX)
-        return lines
-    if "next" in q or "should" in q or "plan" in q or "do now" in q:
-        lines.append(section("what i'd do next"))
-        n2 = 1
-        if len(facts["users"]) > 0:
-            lines.append("  " + CG + str(n2) + "." + CX + " " + CD + "in the terminal: " + CX + CY + "hunt " + facts["users"][0] + CX)
-            n2 = n2 + 1
-        if len(facts["emails"]) > 0:
-            lines.append("  " + CG + str(n2) + "." + CX + " " + CD + "in the terminal: " + CX + CY + "pwned " + facts["emails"][0] + CX)
-            n2 = n2 + 1
-        if len(facts["names"]) > 0:
-            lines.append("  " + CG + str(n2) + "." + CX + " " + CD + "here: " + CX + CY + "menu" + CX + CD + " and pick 8, forge the name shapes" + CX)
-            n2 = n2 + 1
-        lines.append("  " + CG + str(n2) + "." + CX + " " + CD + "the full ready-to-paste list: " + CX + CY + "plan" + CX)
-        return lines
-    if "link" in q or "connect" in q or "tied" in q:
-        lines.append(section("what ties together"))
-        lines.append("  " + CD + "point me at two things and i trace the bridge: " + CX + CY + "link <thing one> <thing two>" + CX)
-        lines.append("  " + CD + "like: " + CX + CY + "link bob github" + CX + CD + " or " + CX + CY + "link <email> <username>" + CX)
-        return lines
-    if "everything" in q or "summary" in q or "summarize" in q or ("tell" in q and "about" in q) or ("all" in q and "know" in q):
-        lines.append(section("everything i know about " + who))
-        total = len(facts["names"]) + len(facts["users"]) + len(facts["emails"]) + len(facts["phones"]) + len(facts["sites"]) + len(facts["links"]) + len(facts["events"])
-        if total == 0:
-            lines.append("  " + CD + "honest answer: nothing. the files i hold carry no readable osint" + CX)
-            lines.append("  " + CD + "in the terminal: " + CX + CY + "hunt <anything>" + CX + CD + " builds the first file, " + CX + CY + "vault" + CX + CD + " piles it up, " + CX + CY + "ai" + CX + CD + " brings it here" + CX)
-            return lines
-        lines.append("  " + CD + "the raw count is " + CX + CG + CB + str(total) + CX + CD + " bit(s): " + str(len(facts["users"])) + " handle(s), " + str(len(facts["names"])) + " name(s), " + str(len(facts["emails"])) + " mail, " + str(len(facts["phones"])) + " phone, " + str(len(facts["sites"])) + " platform(s), " + str(len(facts["links"])) + " link(s), " + str(len(facts["events"])) + " event(s)" + CX)
-        if len(facts["users"]) > 0:
-            lines.append("  " + CD + "the handle(s): " + CX + CG + ", ".join(facts["users"]) + CX)
-        if len(facts["names"]) > 0:
-            lines.append("  " + CD + "the name(s): " + CX + CG + ", ".join(facts["names"]) + CX)
-        if len(facts["sites"]) > 0:
-            lines.append("  " + CD + "showing up on: " + CX + CY + ", ".join(facts["sites"][:8]) + CX)
-        if len(facts["emails"]) > 0:
-            lines.append("  " + CD + "mail on record: " + CX + CY + ", ".join(facts["emails"][:4]) + CX)
-        if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "and one of them is throwaway - there's a realer identity behind it" + CX)
-        if len(facts["events"]) > 0:
-            lines.append("  " + CD + "the record runs from " + CX + CYL + facts["events"][0][0] + CX + CD + " to " + CX + CYL + facts["events"][-1][0] + CX)
-        rows2, total2 = risk_rows(files)
-        if total2 > 0:
-            lines.append("  " + CD + "exposure sits at " + CX + CB + str(total2) + "/100" + CX + CD + " - " + CY + "risk" + CX + CD + " draws it, " + CY + "insight" + CX + CD + " reads it" + CX)
-        gist = ", a wide findable trail worth a closer look"
-        if len(facts["sites"]) < 3:
-            gist = ", a thin trail so far - more tools, more files"
-        lines.append("  " + CD + "in one sentence: " + CX + CW + who + CX + CD + gist + CX)
-        return lines
-    lines.append(section("ask"))
-    lines.append("  " + CD + "that one i can't map to the data. what i can answer:" + CX)
-    lines.append("    " + CD + "who they are * what emails / phones / sites * what happened when" + CX)
-    lines.append("    " + CD + "how exposed * what smells * how much data * what to do next" + CX)
-    lines.append("  " + CD + "or just: " + CX + CY + "ask everything you know about bob" + CX + CD + " - i'll summarize" + CX)
-    return lines
-
-
-def insight_lines(name, files):
-    who = who_of(name, files, "this person")
-    facts = quick_facts(files)
-    lines = []
-    lines.append(section("insight - what i see in the data"))
-    nobs = 0
-    if len(facts["burners"]) > 0:
-        lines.append("  " + CY + "* " + CX + CD + "there's throwaway mail on record (" + CX + CY + ", ".join(facts["burners"]) + CX + CD + ") - so what" + CX)
-        lines.append("      " + CD + "people use burners for a reason. somewhere there's a realer inbox tied to the realer name" + CX)
-        nobs = nobs + 1
-    if len(facts["users"]) == 1 and len(facts["sites"]) >= 3:
-        lines.append("  " + CY + "* " + CX + CD + facts["users"][0] + CX + CD + " walks the same handle across " + str(len(facts["sites"])) + " platforms - so what" + CX)
-        lines.append("      " + CD + "consistency is searchable. one handle is one identity, and one identity is easy to follow or copy" + CX)
-        nobs = nobs + 1
-    if len(facts["sites"]) > 0 and len(facts["emails"]) == 0:
-        lines.append("  " + CY + "* " + CX + CD + "platforms answered but not one email surfaced - so what" + CX)
-        lines.append("      " + CD + "the mail is either carefully kept off-profiles or buried in one page worth reading closely" + CX)
-        nobs = nobs + 1
-    conns = {}
-    try:
-        t2, conns, l2 = alg_conn(files)
-    except Exception:
-        conns = {}
-    if len(facts["sites"]) + len(facts["emails"]) > 0 and len(conns) == 0:
-        lines.append("  " + CY + "* " + CX + CD + "nothing in the files overlaps - so what" + CX)
-        lines.append("      " + CD + "these records may not be one person. don't merge them into one story yet" + CX)
-        nobs = nobs + 1
-    if len(conns) > 0:
-        lines.append("  " + CY + "* " + CX + CD + str(len(conns)) + " shared identifier(s) tie the files together - so what" + CX)
-        lines.append("      " + CD + "this is one person seen from several angles, each angle fills a gap in the others" + CX)
-        nobs = nobs + 1
-    shapes = {}
-    try:
-        t3, shapes, l3 = alg_names(files)
-        shapes = shapes.get("shapes", {})
-    except Exception:
-        shapes = {}
-    known = 0
-    fresh = 0
-    for nm in shapes:
-        known = known + len(shapes[nm].get("known", []))
-        fresh = fresh + len(shapes[nm].get("fresh", []))
-    if known > 0:
-        lines.append("  " + CY + "* " + CX + CD + str(known) + " guessed username shape(s) already exist in the data - so what" + CX)
-        lines.append("      " + CD + "the naming pattern is real. new platforms will likely carry the same pattern, try the " + str(fresh) + " fresh one(s)" + CX)
-        nobs = nobs + 1
-    if facts["odd"] > 0:
-        lines.append("  " + CY + "* " + CX + CD + str(facts["odd"]) + " odd sweep result(s) - so what" + CX)
-        lines.append("      " + CD + "blocked pages and weird codes usually sit where the interesting profiles used to be" + CX)
-        nobs = nobs + 1
-    newest = ""
-    if len(facts["events"]) > 0:
-        newest = facts["events"][-1][0][:10]
-    if newest != "":
-        lines.append("  " + CY + "* " + CX + CD + "the newest record is from " + CX + CYL + newest + CX + CD + " - so what" + CX)
-        lines.append("      " + CD + "everything after that day is unwritten. fresh sweeps are the only way forward" + CX)
-        nobs = nobs + 1
-    if nobs == 0:
-        lines.append("  " + CD + "honest answer: too little data to see anything. feed me files first" + CX)
-        return lines
-    lines.append("  " + CD + "the one move that helps most right now: " + CX + CY + "plan" + CX + CD + " - i'll write the exact commands" + CX)
-    return lines
-
-
-def trust_lines(name, files):
-    facts = quick_facts(files)
-    lines = []
-    lines.append(section("trust - how solid every fact is"))
-    checks = []
-    for kind, pile in (("name", facts["names"]), ("username", facts["users"]), ("email", facts["emails"]), ("phone", facts["phones"]), ("site", facts["sites"])):
-        for v in pile:
-            src = 0
-            for fname, d in all_data(files):
-                hay = " ".join(all_texts(d)).lower() + " " + fname.lower()
-                if word_in(v, hay):
-                    src = src + 1
-            checks.append([kind, v, src])
-    if len(checks) == 0:
-        lines.append("  " + CD + "no facts to grade yet, the files are empty of them" + CX)
-        return lines
-    checks = sorted(checks, key=lambda c: -c[2])
-    solid = 0
-    shaky = 0
-    for c in checks:
-        if c[2] >= 2:
-            word = CG + "solid" + CX
-            solid = solid + 1
-        else:
-            word = CYL + "single source" + CX
-            shaky = shaky + 1
-        lines.append("  " + CD + c[0].ljust(9) + CX + CW + c[1][:34].ljust(34) + CX + CD + str(c[2]) + " file(s) back it" + CX + "  " + word)
-    lines.append("  " + CD + "read: " + CX + CG + str(solid) + CX + CD + " fact(s) stand on two or more files, " + CX + CYL + str(shaky) + CX + CD + " rest on one" + CX)
-    if shaky > 0:
-        lines.append("  " + CD + "single-source facts are hints, not answers - corroborate before you build on them" + CX)
-        lines.append("  " + CD + "the fix is boring and works: run the same hunt again with more tools, count what repeats" + CX)
-    return lines
-
-
-def link_trace(text, files):
-    words = []
-    for w in text.split():
-        w2 = w.strip(",.!?;:")
-        if w2 != "":
-            words.append(w2.lower())
-    lines = []
-    lines.append(section("the bridge"))
-    if len(words) < 2:
-        lines.append("  " + CD + "give me two things to connect: " + CX + CY + "link <thing one> <thing two>" + CX)
-        lines.append("  " + CD + "like: " + CX + CY + "link bob github" + CX + CD + " or " + CX + CY + "link <email> <username>" + CX)
-        return lines
-    a = words[0]
-    b = words[1]
-    in_a = []
-    in_b = []
-    for fname, d in all_data(files):
-        hay = " ".join(all_texts(d)).lower() + " " + fname.lower()
-        if word_in(a, hay):
-            in_a.append(fname)
-        if word_in(b, hay):
-            in_b.append(fname)
-    if len(in_a) == 0:
-        lines.append("  " + CYL + "\"" + a + "\" isn't in any file i hold, so there's no bridge to trace" + CX)
-        return lines
-    if len(in_b) == 0:
-        lines.append("  " + CYL + "\"" + b + "\" isn't in any file i hold, so there's no bridge to trace" + CX)
-        return lines
-    both = []
-    for fname in in_a:
-        if fname in in_b:
-            both.append(fname)
-    kind_a = "an email" if "@" in a else ("a number" if a.isdigit() else "a handle/name")
-    kind_b = "an email" if "@" in b else ("a number" if b.isdigit() else "a handle/name")
-    lines.append("  " + CD + a + CX + CD + " (" + kind_a + ") lives in " + CX + CY + str(len(in_a)) + CX + CD + " file(s), " + b + " (" + kind_b + ") in " + CX + CY + str(len(in_b)) + CX + CD + " file(s)" + CX)
-    if len(both) > 0:
-        lines.append("  " + CG + "they meet inside " + CX + CW + ", ".join(both) + CX)
-        for fname, d in all_data(files):
-            if fname in both:
-                ties = []
-                uniq_add(ties, d.get("user"))
-                uniq_add(ties, d.get("name"))
-                uniq_add(ties, d.get("addr"))
-                uniq_add(ties, d.get("number"))
-                for fnd in d.get("found", []):
-                    if type(fnd) == list and len(fnd) > 0:
-                        uniq_add(ties, str(fnd[0]))
-                lines.append("      " + CD + fname + " ties through: " + CX + CG + ", ".join(ties[:5]) + CX)
-        lines.append("  " + CD + "read: " + CX + CW + a + CX + CD + " and " + CX + CW + b + CX + CD + " sit in the same record, that's a real bridge" + CX)
-    else:
-        lines.append("  " + CYL + "they never share a file - no bridge in what i hold" + CX)
-        lines.append("  " + CD + "that's not proof of nothing, it's proof of nothing yet. search both together:" + CX)
-        lines.append("      " + CY + "in the terminal: web \"" + a + "\" \"" + b + "\"" + CX)
-    return lines
-
-
-def plan_lines(name, files):
-    who = who_of(name, files, "the target")
-    facts = quick_facts(files)
-    lines = []
-    lines.append(section("the plan - ready to paste, in order"))
-    lines.append("  " + CD + "these run in the terminal (Main.py). each one feeds the next:" + CX)
-    n2 = 1
-    if len(facts["users"]) > 0:
-        lines.append("  " + CG + str(n2) + "." + CX + " " + CY + "hunt " + facts["users"][0] + CX)
-        lines.append("      " + CD + "sweep the handle everywhere, fresh hits fill the platform gap" + CX)
-        n2 = n2 + 1
-    if len(facts["emails"]) > 0:
-        lines.append("  " + CG + str(n2) + "." + CX + " " + CY + "pwned " + facts["emails"][0] + CX)
-        lines.append("      " + CD + "breach doors for the mail, one paste each" + CX)
-        n2 = n2 + 1
-    if len(facts["phones"]) > 0:
-        lines.append("  " + CG + str(n2) + "." + CX + " " + CY + "phone " + facts["phones"][0] + CX)
-        lines.append("      " + CD + "the digits pulled apart, lookup doors included" + CX)
-        n2 = n2 + 1
-    if len(facts["links"]) > 0:
-        lines.append("  " + CG + str(n2) + "." + CX + " " + CY + "wayback " + facts["links"][0][:50] + CX)
-        lines.append("      " + CD + "if the archive kept a copy, dead profiles come back to life" + CX)
-        n2 = n2 + 1
-    if len(facts["names"]) > 0:
-        lines.append("  " + CG + str(n2) + "." + CX + " " + CY + "deep " + facts["names"][0] + CX)
-        lines.append("      " + CD + "the slow multi-step dig on the real name, shapes and dorks included" + CX)
-        n2 = n2 + 1
-    lines.append("  " + CG + str(n2) + "." + CX + " " + CY + "vault" + CX + CD + "  then  " + CX + CY + "ai" + CX + CD + "  pick all" + CX)
-    lines.append("      " + CD + "pile everything into the vault json, then hand it all to me here" + CX)
-    n2 = n2 + 1
-    lines.append("  " + CG + str(n2) + "." + CX + " " + CD + "and back here: " + CX + CY + "menu" + CX + CD + " pick 9, then " + CX + CY + "insight" + CX + CD + " and " + CX + CY + "trust" + CX)
-    lines.append("      " + CD + "i re-read everything, tell you what it means and which facts hold up" + CX)
-    lines.append("  " + CD + "why that order: handle first (cheapest), mail second (loudest), archive third (free history), name last (slowest)" + CX)
-    return lines
-
-
-EXPLAINS = {
-    "hunt": ["one command that sniffs what you gave it and runs the right tool", "when you don't want to pick commands yourself"],
-    "search": ["checks one username on every site in the list", "when you have a handle and want every account on it"],
-    "phone": ["reads a number: country, length, mobile or not, lookup doors", "when a number is all you have"],
-    "email": ["pulls an address apart: provider kind, gravatar, dorks", "when a mail is all you have"],
-    "web": ["searches duckduckgo (bing as backup) for you", "when plain words beat site-by-site checking"],
-    "dork": ["builds the google-dork pile for a name, run fetches results", "when you want the deep web litter: pastebins, docs, forums"],
-    "deep": ["multi-step guided dig on a name: read, shapes, sites, dorks, web", "when you want the slow thorough pass with a graph at the end"],
-    "ip": ["asks public registries where an ip or host lives", "when you have an ip from logs or headers"],
-    "wayback": ["checks if the archive kept a copy of a url", "when a profile died but you want what it said"],
-    "vault": ["writes everything collected this session into one json", "before opening ai mode, so it has material"],
-    "case": ["keeps a file per target: notes, linked finds, status", "when you work one person over days"],
-    "report": ["writes the whole picture into a plain text file", "when someone else needs to read what you found"],
-    "doctor": ["health check: libs, files, vault, case files", "when something feels off and you want to know what"],
-    "watch": ["re-checks a url and compares with what the vault remembers", "when you want to know if a profile just died or moved"],
-    "ids": ["forges username variants of a handle: leet, dots, years", "when the exact handle finds nothing"],
-    "pwned": ["breach-check doors for an email, no keys, plus a local vault cross-check", "when you want to know where a mail leaked"],
-    "wizard": ["asks you questions one by one and runs the right tools", "when you don't feel like remembering commands"],
-    "history": ["everything you ran this session, newest last", "when you lost track of what you already tried"],
-    "ai": ["opens ai mode on the json files here", "when you have saved files and want them explained and connected"],
-    "menu": ["the research menu inside ai mode, nine algorithms", "when you want every corner of the files examined"],
-    "risk": ["scores how exposed the person is, 0 to 100, in bars", "when you want one honest number"],
-    "who": ["fast facts on the locked target", "first thing after a target lock"],
-    "stats": ["how much data you hold, drawn in bars", "when you want the size of the picture"],
-    "find": ["searches every value in every file for a word", "when you remember a fragment but not the file"],
-    "brain": ["answers 7 deep questions about the research findings", "right after auto research"],
-    "pilot": ["tell it a mission, it plans and runs it step by step", "when you want the ai to do the work for you"],
-    "ask": ["ask it anything in plain words, it answers from the data", "when a command name won't come to mind"],
-    "insight": ["reads the findings and tells you what they mean", "when you have data but no story"],
-    "trust": ["grades every fact by how many files back it up", "before you rely on anything"],
-    "link": ["traces how two identifiers connect through the files", "when you suspect two things are the same person"],
-    "dups": ["finds json files holding the exact same data", "before vaulting, to keep the pile clean"],
-    "check": ["says what kind of osint file a json is", "before feeding it to ai mode"],
-    "peek": ["opens one file and reads it right there", "when you want one file, not the whole pile"],
-    "compare": ["finds what two files share and what they don't", "when two records might be the same person"],
-    "bad": ["lists the unreadable files and why they broke", "when ai mode skipped something"],
-    "files": ["the file list with health notes", "a quick look at what you hold"],
-    "recent": ["the newest saved events", "a fast story without the full timeline"],
-    "since": ["events at or after a day", "when you only care about the fresh stuff"],
-    "clear": ["drops the target lock, holds every file again", "when the lock narrows you too much"],
-    "target": ["locks ai mode onto one person's files", "when every other file is noise"],
-    "theme": ["recolors the terminal in Main.py", "when your eyes want something else"],
-    "whois": ["registration doors for a domain", "when the site itself is the clue"],
-    "dossier": ["writes identity, trust, exposure, timeline and next moves into one txt file", "when you want everything in one handable file"],
-    "alias": ["forges username shapes from a name and checks which already exist in the data", "when the exact handle is a dead end"],
-}
-
-
-def explain_lines(text):
-    lines = []
-    t = text.strip().lower()
-    if t == "":
-        lines.append(section("explain - what things are for"))
-        lines.append("  " + CD + "ask about any command: " + CX + CY + "explain risk" + CX)
-        keys = sorted(EXPLAINS)
-        line = "  "
-        i = 0
-        for k in keys:
-            line = line + CY + k.ljust(11) + CX
-            i = i + 1
-            if i == 6:
-                lines.append(line)
-                line = "  "
-        if line.strip() != "":
-            lines.append(line)
-        return lines
-    if t not in EXPLAINS:
-        lines.append("  " + CYL + "no idea what \"" + t + "\" is. " + CX + CY + "explain" + CX + CYL + " alone lists what i can explain" + CX)
-        return lines
-    e = EXPLAINS[t]
-    lines.append(section("explain - " + t))
-    lines.append("  " + CD + "what: " + CX + CW + e[0] + CX)
-    lines.append("  " + CD + "when: " + CX + CG + e[1] + CX)
-    return lines
-
-
-def profile_lines(name, files):
-    who = who_of(name, files)
-    facts = quick_facts(files)
-    lines = []
-    lines.append(hr())
-    lines.append("  " + CY + CB + "THE PROFILE - " + who + CX + CD + "  one read: facts, trust, meaning" + CX)
-    lines.append(hr())
-    if len(facts["names"]) > 0:
-        lines.append("  " + CD + "name(s)     " + CX + CG + ", ".join(facts["names"]) + CX)
-    if len(facts["users"]) > 0:
-        lines.append("  " + CD + "handle(s)   " + CX + CG + ", ".join(facts["users"]) + CX)
-    if len(facts["emails"]) > 0:
-        lines.append("  " + CD + "mail        " + CX + CG + ", ".join(facts["emails"][:4]) + CX)
-    if len(facts["phones"]) > 0:
-        lines.append("  " + CD + "phone(s)    " + CX + CG + ", ".join(facts["phones"][:3]) + CX)
-    plat = "no platform found yet"
-    if len(facts["sites"]) > 0:
-        plat = str(len(facts["sites"])) + "  (" + ", ".join(facts["sites"][:6]) + ")"
-    lines.append("  " + CD + "platforms   " + CX + CY + plat + CX)
-    lines.append("  " + CD + "web links   " + CX + CY + str(len(facts["links"])) + CX + CD + ", events " + CY + str(len(facts["events"])) + CX)
-    lines.append("")
-    checks = 0
-    solid = 0
-    for pile in (facts["names"], facts["users"], facts["emails"], facts["phones"], facts["sites"]):
-        for v in pile:
-            checks = checks + 1
-            src = 0
-            for fname, d in all_data(files):
-                hay = " ".join(all_texts(d)).lower() + " " + fname.lower()
-                if word_in(v, hay):
-                    src = src + 1
-            if src >= 2:
-                solid = solid + 1
-    if checks > 0:
-        pct = int(100 * solid / checks)
-        lines.append("  " + CD + "backing     " + CX + CW + str(solid) + "/" + str(checks) + CX + CD + " fact(s) stand on two or more files (" + str(pct) + "%)" + CX)
-        if pct >= 50:
-            lines.append("  " + CD + "read        " + CX + CG + "solid enough to build on" + CX)
-        else:
-            lines.append("  " + CD + "read        " + CX + CYL + "mostly single-source, corroborate before trusting" + CX)
-    lines.append("")
-    if len(facts["burners"]) > 0:
-        lines.append("  " + CRD + "watch it    " + CX + CD + "throwaway mail in the mix - the real identity hides elsewhere" + CX)
-    if len(facts["sites"]) >= 3:
-        lines.append("  " + CY + "the gist    " + CX + CD + "same handle in many yards - the handle IS the identity, follow it" + CX)
-    else:
-        lines.append("  " + CY + "the gist    " + CX + CD + "thin trail so far - " + CY + "plan" + CX + CD + " writes the exact next commands" + CX)
-    lines.append("  " + CD + "deeper      " + CX + CY + "trust" + CX + CD + " grades every fact, " + CX + CY + "insight" + CX + CD + " explains the why" + CX)
-    return lines
-
-
-def save_dossier(who, rep):
-    tag = safe_name(who)
-    if tag == "":
-        tag = "unknown"
-    fname = "dossier_" + tag + ".txt"
-    try:
-        f = open(fname, "w", encoding="utf-8")
-        for ln in rep:
-            f.write(ln + "\n")
-        f.close()
-        return fname
-    except Exception:
-        return ""
-
-
-def dossier_lines(text, files):
-    arg = text.strip()
-    who = who_of(arg, files)
-    facts = quick_facts(files)
-    lines = []
-    lines.append(section("dossier - " + who))
-    rows, total = risk_rows(files)
-    nbits = len(facts["names"]) + len(facts["users"]) + len(facts["emails"]) + len(facts["phones"]) + len(facts["sites"]) + len(facts["links"]) + len(facts["events"])
-    if nbits == 0:
-        lines.append("  " + CYL + "nothing to write yet, the files hold no osint. collect things in the terminal first" + CX)
-        return lines
-    rep = []
-    rep.append("OSINT DOSSIER - " + who)
-    rep.append("built by the ai on " + time.strftime("%Y-%m-%d %H:%M:%S"))
-    rep.append("")
-    rep.append("[identity]")
-    rep.append("names: " + (", ".join(facts["names"]) if len(facts["names"]) > 0 else "none on record"))
-    rep.append("handles: " + (", ".join(facts["users"]) if len(facts["users"]) > 0 else "none on record"))
-    rep.append("emails: " + (", ".join(facts["emails"]) if len(facts["emails"]) > 0 else "none on record"))
-    if len(facts["burners"]) > 0:
-        rep.append("burner mail: " + ", ".join(facts["burners"]))
-    rep.append("phones: " + (", ".join(facts["phones"]) if len(facts["phones"]) > 0 else "none on record"))
-    rep.append("platforms (" + str(len(facts["sites"])) + "): " + (", ".join(facts["sites"]) if len(facts["sites"]) > 0 else "none"))
-    rep.append("")
-    solid = 0
-    checks = 0
-    rows_t = []
-    for kind, pile in (("name", facts["names"]), ("handle", facts["users"]), ("email", facts["emails"]), ("phone", facts["phones"]), ("site", facts["sites"])):
-        for v in pile:
-            checks = checks + 1
-            src = 0
-            for fname, d in all_data(files):
-                hay = " ".join(all_texts(d)).lower() + " " + fname.lower()
-                if word_in(v, hay):
-                    src = src + 1
-            if src >= 2:
-                solid = solid + 1
-            rows_t.append(kind + " " + v + " - " + str(src) + " file(s) back it")
-    rep.append("[trust] " + str(solid) + "/" + str(checks) + " fact(s) backed by two or more files")
-    for r2 in rows_t[:15]:
-        rep.append("  " + r2)
-    if len(rows_t) > 15:
-        rep.append("  ... and " + str(len(rows_t) - 15) + " more")
-    rep.append("")
-    rep.append("[exposure] " + str(total) + "/100")
-    for r3 in rows:
-        rep.append("  " + r3[0].ljust(16) + " " + str(r3[1]) + "/" + str(r3[2]) + "  " + r3[3])
-    rep.append("")
-    rep.append("[timeline] (" + str(len(facts["events"])) + " events)")
-    for e in facts["events"][:15]:
-        rep.append("  " + e[0] + " | " + e[1])
-    if len(facts["events"]) > 15:
-        rep.append("  ... and " + str(len(facts["events"]) - 15) + " more")
-    rep.append("")
-    rep.append("[next moves - paste these in the terminal]")
-    n2 = 1
-    if len(facts["users"]) > 0:
-        rep.append("  " + str(n2) + ". hunt " + facts["users"][0])
-        n2 = n2 + 1
-    if len(facts["emails"]) > 0:
-        rep.append("  " + str(n2) + ". pwned " + facts["emails"][0])
-        n2 = n2 + 1
-    if len(facts["phones"]) > 0:
-        rep.append("  " + str(n2) + ". phone " + facts["phones"][0])
-        n2 = n2 + 1
-    if len(facts["names"]) > 0:
-        rep.append("  " + str(n2) + ". deep " + facts["names"][0])
-        n2 = n2 + 1
-    rep.append("  " + str(n2) + ". vault, then ai - pick all, i re-read everything")
-    rep.append("")
-    rep.append("[caveats]")
-    rep.append("a 200 status is a guess, not proof. every line here is a hint, not a verdict.")
-    rep.append("no keys, no logins, no breach dumps used. all of it came from public doors.")
-    where = save_dossier(who, rep)
-    lines.append("  " + CD + "the file holds: identity, trust grades, exposure score, timeline, next moves" + CX)
-    lines.append("  " + CD + "bits on record: " + CX + CY + str(nbits) + CX + CD + ", exposure " + CX + CB + str(total) + "/100" + CX + CD + ", backed facts " + CX + CG + str(solid) + "/" + str(checks) + CX)
-    if where != "":
-        lines.append("  " + CG + "written to " + CX + CY + where + CX + CD + " - plain text, safe to hand over" + CX)
-    else:
-        lines.append("  " + CYL + "couldn't write the file. folder read only?" + CX)
-    lines.append("  " + CD + "want it explained instead of written? " + CX + CY + "insight" + CX + CD + " and " + CX + CY + "trust" + CX + CD + " read it all out" + CX)
-    return lines
-
-
-def alias_lines(text, files):
-    arg = text.strip()
-    lines = []
-    if arg == "":
-        g = guess_target(files)
-        if g == "":
-            lines.append(section("alias forge"))
-            lines.append("  " + CD + "give me a name or handle: " + CX + CY + "alias bob" + CX + CD + " - or open files that carry one first" + CX)
-            return lines
-        arg = g
-    lines.append(section("alias forge - " + arg))
-    shapes = name_shapes(arg)
-    hay = ""
-    for fname, d in all_data(files):
-        hay = hay + " " + " ".join(all_texts(d)).lower() + " " + fname.lower()
-    known = []
-    fresh = []
-    for c in shapes:
-        if c.lower() in hay:
-            known.append(c)
-        else:
-            fresh.append(c)
-    lines.append("  " + CD + "forged " + CX + CY + str(len(shapes)) + CX + CD + " shape(s) from \"" + CX + CW + arg + CX + CD + "\":" + CX)
-    if len(known) > 0:
-        lines.append("  " + CG + "already in the data (" + str(len(known)) + "):" + CX)
-        shown = 0
-        for c in known:
-            shown = shown + 1
-            if shown > 6:
-                lines.append("    " + CD + "... and " + str(len(known) - 6) + " more" + CX)
-                break
-            lines.append("    " + CG + c + CX)
-    else:
-        lines.append("  " + CD + "none of them appear in the files yet" + CX)
-    if len(fresh) > 0:
-        lines.append("  " + CY + "fresh to hunt:" + CX)
-        for c in fresh[:5]:
-            lines.append("    " + CY + c.ljust(24) + CX + CD + " -> in the terminal: " + CX + "hunt " + c + CX)
-        if len(fresh) > 5:
-            lines.append("    " + CD + "... and " + str(len(fresh) - 5) + " more" + CX)
-        lines.append("  " + CD + "or sweep several at once: " + CX + "search " + arg.replace(" ", "").lower() + " fast" + CX)
-    lines.append("  " + CD + "why: the exact handle finding nothing doesn't mean the person is absent - handle patterns repeat" + CX)
-    return lines
-
-
-def run_cmd(text, files, name=""):
-    t = text.strip().lower()
-    if t == "":
-        return {"lines": [], "name": None, "files": None}
-    if t in ("help", "--help", "-h", "ai --help", "ai -h"):
-        return {"lines": help_lines(), "name": None, "files": None}
-    if t.startswith("check"):
-        return {"lines": check_lines(text, files), "name": None, "files": None}
-    if t in ("risk", "risk graph", "riskgraph"):
-        return {"lines": risk_lines(files), "name": None, "files": None}
-    if t == "who":
-        return {"lines": who_lines(name, files), "name": None, "files": None}
-    if t in ("stats", "counts"):
-        return {"lines": stats_lines(files), "name": None, "files": None}
-    if t.startswith("find"):
-        return {"lines": find_lines(text.strip()[4:], files), "name": None, "files": None}
-    if t in ("recent", "latest"):
-        return {"lines": recent_lines(files), "name": None, "files": None}
-    if t.startswith("since"):
-        return {"lines": since_lines(text.strip()[5:], files), "name": None, "files": None}
-    if t in ("files", "list"):
-        return {"lines": files_lines(files), "name": None, "files": None}
-    if t.startswith("peek"):
-        return {"lines": peek_lines(text, files), "name": None, "files": None}
-    if t.startswith("compare"):
-        return {"lines": compare_lines(text, files), "name": None, "files": None}
-    if t in ("bad", "broken"):
-        return {"lines": bad_lines(files), "name": None, "files": None}
-    if t in ("dups", "duplicates", "dupes"):
-        return {"lines": dups_lines(files), "name": None, "files": None}
-    if t == "a" or t.startswith("a ") or t.startswith("ask"):
-        cut = 2 if (t == "a" or t.startswith("a ")) else 3
-        return {"lines": ask_lines(text.strip()[cut:], name, files), "name": None, "files": None}
-    if t in ("insight", "observations", "think"):
-        return {"lines": insight_lines(name, files), "name": None, "files": None}
-    if t in ("profile", "analyze"):
-        return {"lines": profile_lines(name, files), "name": None, "files": None}
-    if t in ("trust", "confidence"):
-        return {"lines": trust_lines(name, files), "name": None, "files": None}
-    if t.startswith("dossier"):
-        return {"lines": dossier_lines(text.strip()[7:], files), "name": None, "files": None}
-    if t.startswith("alias"):
-        return {"lines": alias_lines(text.strip()[5:], files), "name": None, "files": None}
-    if t == "link" or t.startswith("link "):
-        return {"lines": link_trace(text.strip()[5:], files), "name": None, "files": None}
-    if t.startswith("explain"):
-        return {"lines": explain_lines(text.strip()[7:]), "name": None, "files": None}
-    if t in ("plan", "gameplan", "battle plan"):
-        return {"lines": plan_lines(name, files), "name": None, "files": None}
-    if t in ("tip", "tips"):
-        return {"lines": tip_lines(), "name": None, "files": None}
-    if t in ("brain", "advise", "what now"):
-        if BRAIN_LAST is None:
-            return {"lines": [CD + "[brain]" + CX + " " + CYL + "no research yet. run the " + CX + CY + "menu" + CX + CYL + " and pick 9 first, then i'll know what to say" + CX], "name": None, "files": None}
-        return {"lines": [], "name": None, "files": None, "brain": True}
-    if t in ("pilot", "autopilot", "mission", "agent", "go"):
-        return {"lines": [], "name": None, "files": None, "pilot": True}
-    if t in ("clear", "unlock", "reset"):
-        fresh = read_all(all_json_files())
-        return {"lines": [CD + "[clear]" + CX + " " + CG + "target dropped, holding every file again (" + CX + CY + str(len(fresh)) + CX + CG + ")" + CX], "name": None, "files": fresh}
-    if t.startswith("target"):
-        name = parse_name(text)
-        found = find_name_files(name) if name != "" else []
-        if name != "" and len(found) > 0:
-            return {"lines": target_lines(name, files), "name": name.strip(), "files": found, "menu": True}
-        return {"lines": target_lines(name, files), "name": None, "files": None}
-    if t in ("menu", "research"):
-        return {"lines": [], "name": None, "files": None, "menu": True}
-    return {"lines": [CD + "[ai]" + CX + " " + CYL + "don't know that one. " + CX + CY + "AI --help" + CYL + " shows what i can do" + CX], "name": None, "files": None}
-
-
-def run_mode(names):
-    os.system("")
-    got = start(names)
-    for ln in got["lines"]:
-        print(" " + ln)
-    print()
-    cur = ""
-    files = got["files"]
-    while True:
-        try:
-            if cur == "":
-                a = input(" " + CY + "AI" + CX + CD + " > " + CX).strip()
-            else:
-                a = input(" " + CY + "AI" + CX + CY + " " + cur + CX + CD + " > " + CX).strip()
-        except EOFError:
-            print()
-            break
-        except KeyboardInterrupt:
-            print()
-            break
-        if a.lower() in ("exit", "quit", "q", "back"):
-            print(" " + CD + "ai mode off, back to the terminal" + CX)
-            print()
-            break
-        if a == "":
-            continue
-        try:
-            res = run_cmd(a, files, cur)
+            print("\n " + D + "ai mode closed" + R)
         except Exception as e:
-            res = {"lines": [CD + "[ai]" + CX + " " + CYL + "choked on that one (" + str(e) + ")" + CX], "name": None, "files": None}
-        for ln in res["lines"]:
-            print(" " + ln)
-        if res.get("name"):
-            cur = res["name"]
-        if res.get("files") is not None:
-            files = res["files"]
-        if res.get("pilot"):
-            cur, files = run_pilot(cur, files)
-        if res.get("brain") and BRAIN_LAST is not None:
-            run_brain(BRAIN_LAST[0], BRAIN_LAST[1], BRAIN_LAST[2])
-        if res.get("menu"):
-            pick = run_menu(cur)
-            if pick is None:
-                print(" " + CD + "back to the ai prompt" + CX)
-            else:
-                print()
-                out, newfiles, finds = run_research(pick, cur, files)
-                for ln in out:
-                    print(" " + ln)
-                print()
-                if newfiles is not None:
-                    files = newfiles
-                if finds is not None:
-                    run_brain(cur, finds, files)
-                print(" " + CD + "[menu] results stay up there. open the menu again with: " + CX + CY + "menu" + CX)
-                print()
+            print(" " + RD + "ai mode failed: " + R + str(e))
+            print(" " + D + "files are saved anyway, the " + C + "ai" + R + D + " command can read them" + R)
+    else:
+        print(" " + Y + "AI.py not found" + R + D + ", files are saved though, the " + C + "ai" + R + D + " command reads them later" + R)
+    print()
+
+def run_wizard():
+    sect("easy mode")
+    print(" " + D + pick(TAGLINES) + R)
+    print()
+    answers = ask_questions()
+    if answers is None:
+        print(" " + D + "closed, nothing ran" + R)
         print()
+        return None
+    show_summary(answers)
+    if all(v == "" for v in answers.values()):
+        return None
+    plan = build_plan(answers)
+    if len(plan) == 0:
+        print(" " + tag("meh") + " not enough to build a plan. give at least a name, username, email, number or some keywords")
+        print()
+        return None
+    show_plan(plan)
+    try:
+        b = input(" " + D + "enter = run it, n = bail: " + R).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        b = "n"
+    if b.startswith("n"):
+        print(" " + D + "bailing, nothing ran or saved" + R)
+        print()
+        return None
+    res = new_results()
+    i = 0
+    for s in plan:
+        i = i + 1
+        sect("step " + str(i) + "/" + str(len(plan)) + " * " + s[0])
+        try:
+            STEPS[s[0]](answers, res)
+            res["steps_done"].append(s[0])
+        except KeyboardInterrupt:
+            print("\n " + Y + "step cut short, the rest keeps going" + R)
+            res["steps_done"].append(s[0] + " (cut short)")
+        except Exception as e:
+            print("\n " + RD + "step failed: " + R + str(e))
+            print(" " + D + "skipping it, the rest keeps going" + R)
+    end_chart(res)
+    next_moves(answers, res)
+    payload = {"tool": "osint lab easy mode", "target": target_of(answers, res),
+               "answers": answers, "years": res["years"], "plan": [s[0] for s in plan],
+               "steps_done": res["steps_done"], "notes": res["notes"], "shapes": res["shapes"],
+               "site_hits": res["site_hits"], "emails": res["emails"], "phones": res["phones"],
+               "web": res["web"], "dorks": res["dorks"], "counts": res["counts"],
+               "deep": res["deep"], "recall": res["recall"], "names": res["names"],
+               "mentions": res["mentions"], "domains": res["domains"], "mailvars": res["mailvars"],
+               "wayback": res["wayback"], "relme": res["relme"], "timeline": res["timeline"],
+               "avatar": res["avatar"], "extra_files": res["extras"]}
+    files = save_all(payload)
+    print("\n " + D + "steps ran: " + W + ", ".join(res["steps_done"]) + R)
+    if len(res["extras"]) > 0:
+        print(" " + D + "also saved: " + C + ", ".join(res["extras"]) + R)
+    ai_handoff(files, payload)
+    return payload
 
-
-def all_json_files():
-    paths = []
-    for root, dirs, names in os.walk("."):
-        dirs[:] = [d for d in dirs if d != "__pycache__"]
-        for f in names:
-            if f.endswith(".json"):
-                stem = f[:-5].lower()
-                if stem.startswith("research_"):
-                    continue
-                paths.append(os.path.join(root, f))
-    paths.sort()
-    return paths
-
-
-def start(paths):
-    all_paths = []
-    for p in paths:
-        if os.path.isfile(p):
-            full = os.path.abspath(p)
-            if full not in all_paths:
-                all_paths.append(full)
-    for p in all_json_files():
-        full = os.path.abspath(p)
-        if full not in all_paths:
-            all_paths.append(full)
-    all_paths.sort()
-    all_files = read_all(all_paths)
-    if len(all_files) == 0:
-        return {"files": [], "lines": [CD + "[ai]" + CX + " " + CYL + "got handed no files at all" + CX]}
-    return {"files": all_files, "lines": open_lines(all_files)}
+if os.path.abspath(sys.argv[0]) == os.path.abspath(__file__):
+    p = run_wizard()
+    if p:
+        print(" " + D + "payload returned, " + str(len(json.dumps(p))) + " bytes" + R)
+    else:
+        print(" " + D + "no payload" + R)
