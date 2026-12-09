@@ -26,14 +26,14 @@ def llm_ready():
     if not LLM["checked"]:
         LLM["checked"] = True
         if os.environ.get("OSINT_NO_LLM", "") != "":
-            LLM["why"] = "switched off (OSINT_NO_LLM is set)"
+            LLM["why"] = "switched off (the offline switch is set)"
         else:
             w = shutil.which("z-ai")
             if w == None:
-                LLM["why"] = "no z-ai brain on this machine, the rule brain runs everything"
+                LLM["why"] = "no deep reader on this machine, the built-in read runs everything"
             else:
                 LLM["ok"] = True
-                LLM["model"] = "z-ai chat"
+                LLM["model"] = "deep read"
     return LLM["ok"]
 
 
@@ -47,30 +47,29 @@ def llm_call(prompt, system="", timeout=180):
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         if p.returncode != 0:
-            LLM["why"] = "the brain call failed, check z-ai on this machine"
+            LLM["why"] = "the deep read failed this time"
             return None
         f = open(tmp, "r", encoding="utf-8")
         d = json.load(f)
         f.close()
         content = ((d.get("choices") or [{}])[0].get("message") or {}).get("content")
-        if d.get("model"):
-            LLM["model"] = str(d["model"])
+        LLM["model"] = "deep read"
         if not content:
-            LLM["why"] = "the brain answered empty"
+            LLM["why"] = "the deep read came back empty"
             return None
         return str(content)
     except subprocess.TimeoutExpired:
-        LLM["why"] = "the brain took too long"
+        LLM["why"] = "the deep read took too long"
         return None
     except Exception:
-        LLM["why"] = "the brain call tripped"
+        LLM["why"] = "the deep read tripped"
         return None
 
 
 def brain_status():
     if llm_ready():
-        return CG + "real brain online (" + LLM["model"] + ")" + CX
-    return CYL + "rule brain only (" + LLM["why"] + ")" + CX
+        return CG + "deep read online" + CX
+    return CYL + "built-in read only (" + LLM["why"] + ")" + CX
 
 
 def brain_system(chat=False):
@@ -120,6 +119,86 @@ def load_osint():
         return mod
     except Exception:
         return None
+
+
+def shapes_of_name(name):
+    toks = re.findall(r"[a-z0-9]+", (name or "").lower())
+    out = set()
+    if len(toks) == 1:
+        out.add(toks[0])
+    elif len(toks) >= 2:
+        a, b = toks[0], toks[-1]
+        for j in ("", ".", "_", "-"):
+            out.add(a + j + b)
+            out.add(b + j + a)
+        out.add(a[0] + b)
+        out.add(a + b[0])
+        out.add(a[0] + "." + b)
+        out.add(a + "." + b[0])
+        out.add(a[0] + "_" + b)
+        out.add(a[0] + b[0])
+    return set(s for s in out if len(s) >= 3)
+
+
+def handles_in(d):
+    out = set()
+    if d.get("user"):
+        out.add(str(d["user"]).lower())
+    pb = payload_bits(d)
+    for u in pb["users"]:
+        out.add(u.lower())
+    for n in pb["names"]:
+        out.add(str(n).lower())
+    for dep in d.get("deep", []):
+        if type(dep) == dict and dep.get("handle"):
+            out.add(str(dep["handle"]).lower())
+    for s in d.get("shapes", []):
+        out.add(str(s).lower())
+    return out
+
+
+def collect_target_files(name):
+    # every json in this folder that smells of the same target:
+    # pass 1 matches the name and its shapes, pass 2 matches the handles
+    # found inside the pass 1 files (so sweep files under a handle count too)
+    low = (name or "").lower().strip()
+    try:
+        listing = sorted(os.listdir("."))
+    except Exception:
+        return []
+    recs = []
+    for fn in listing:
+        if not fn.endswith(".json") or not os.path.isfile(fn):
+            continue
+        rec = read_one(fn)
+        if rec["ok"] and type(rec["data"]) == dict:
+            recs.append(rec)
+    picks = []
+    if low == "":
+        return picks
+    for rec in recs:
+        try:
+            blob = json.dumps(rec["data"], default=str).lower()
+        except Exception:
+            continue
+        if low in blob or any(s in blob for s in shapes_of_name(name)):
+            picks.append(rec)
+    seed = set()
+    for rec in picks:
+        seed = seed | handles_in(rec["data"])
+    seed = set(s for s in seed if len(s) >= 4)
+    picked_names = set(r["name"] for r in picks)
+    if len(seed) > 0:
+        for rec in recs:
+            if rec["name"] in picked_names:
+                continue
+            try:
+                blob = json.dumps(rec["data"], default=str).lower()
+            except Exception:
+                continue
+            if any(h in blob for h in seed):
+                picks.append(rec)
+    return picks
 
 
 def read_one(path):
@@ -192,9 +271,9 @@ def open_lines(files):
         lines.append("  " + CD + str(num) + "." + CX + " " + CW + f["name"] + CX + "  ->  " + note_of(f))
         num = num + 1
     lines.append("")
-    lines.append(CD + "brain check: " + CX + brain_status() + CD + " — ask/why/story/brief/chat use it, everything works without it too" + CX)
+    lines.append(CD + "brain check: " + CX + brain_status() + CD + " - ask/why/story/brief/chat use it, everything works without it too" + CX)
     lines.append(CD + "quick helps: " + CX + CY + "who" + CX + CD + " me, " + CX + CY + "ask <question>" + CX + CD + " anything, " + CX + CY + "stats" + CX + CD + " everything, " + CX + CY + "pilot" + CX + CD + " runs missions, " + CX + CY + "tip" + CX + CD + " for a trick" + CX)
-    lines.append(CD + "easiest start: " + CX + CY + "ask <question>" + CX + CD + " in plain words, then " + CX + CY + "profile" + CX + CD + " for the one-screen read, " + CX + CY + "dossier" + CX + CD + " writes it all to a file" + CX)
+    lines.append(CD + "easiest start: " + CX + CY + "ask <question>" + CX + CD + " in plain words, then " + CX + CY + "profile" + CX + CD + " for the one-screen read, " + CX + CY + "report" + CX + CD + " builds the web page, " + CX + CY + "dossier" + CX + CD + " writes it to a file" + CX)
     lines.append(CD + "AI --help shows what i can do. exit leaves." + CX)
     return lines
 
@@ -222,11 +301,12 @@ def help_lines():
     lines.append("  " + CY + "brain" + CX + "             " + CD + "reopens the 7 questions after an auto research" + CX)
     lines.append("  " + CY + "pilot" + CX + "             " + CD + "tell it a mission, it plans and runs it step by step" + CX)
     lines.append("  " + CY + "ask <question>" + CX + "      " + CD + "ask in plain words, i answer from the data" + CX)
-    lines.append("  " + CY + "why" + CX + "               " + CD + "the real brain reads everything and explains what it all means" + CX)
-    lines.append("  " + CY + "story" + CX + "              " + CD + "the investigation told as a narrative by the real brain" + CX)
-    lines.append("  " + CY + "brief" + CX + "              " + CD + "a five-line intelligence briefing from the real brain" + CX)
-    lines.append("  " + CY + "chat <message>" + CX + "     " + CD + "back-and-forth with the real brain, chat off wipes the thread" + CX)
+    lines.append("  " + CY + "why" + CX + "               " + CD + "reads everything and explains what it all means" + CX)
+    lines.append("  " + CY + "story" + CX + "              " + CD + "the investigation told as a narrative" + CX)
+    lines.append("  " + CY + "brief" + CX + "              " + CD + "a five-line intelligence briefing" + CX)
+    lines.append("  " + CY + "chat <message>" + CX + "     " + CD + "back-and-forth talk, chat off wipes the thread" + CX)
     lines.append("  " + CY + "probe" + CX + "              " + CD + "sends handles and mail to osint.py live, receives fresh records back" + CX)
+    lines.append("  " + CY + "report" + CX + "             " + CD + "builds the whole picture into one html web report page" + CX)
     lines.append("  " + CY + "insight" + CX + "            " + CD + "what the data means, not just what it says" + CX)
     lines.append("  " + CY + "trust" + CX + "              " + CD + "grades every fact by how many files back it" + CX)
     lines.append("  " + CY + "link <a> <b>" + CX + "       " + CD + "traces how two things connect" + CX)
@@ -539,11 +619,11 @@ TIPS = [
     "clear drops the target lock and goes back to every file.",
     "the menu runs on arrow keys, enter to run, q to leave, any time.",
     "pilot is the do-it-for-me mode: say the mission once, it plans and runs it.",
-    "ask <question> answers in plain words — no command to memorize.",
+    "ask <question> answers in plain words - no command to memorize.",
     "insight tells you what the data means, trust tells you which facts hold up.",
     "plan writes the exact next terminal commands, ready to paste.",
-    "dossier writes everything to one txt — the fastest way to hand findings over.",
-    "why and story run on the real brain when one is around, and fall back to the rules when it isn't.",
+    "dossier writes everything to one txt - the fastest way to hand findings over.",
+    "why and story go deep when they can, and fall back to the built-in read when they can't.",
 ]
 
 
@@ -555,7 +635,7 @@ def who_lines(name, files):
         lines.append("  " + CD + "like: " + CX + CY + "target -- bob" + CX)
         g = guess_target(files)
         if g != "":
-            lines.append("  " + CD + "but the data keeps pointing at " + CX + CY + g + CX + CD + " — lock it with: " + CX + "target -- " + g + CX)
+            lines.append("  " + CD + "but the data keeps pointing at " + CX + CY + g + CX + CD + " - lock it with: " + CX + "target -- " + g + CX)
     else:
         lines.append("  " + CD + "locked onto: " + CX + CY + CB + name + CX)
     good = 0
@@ -920,9 +1000,9 @@ def draw_menu(name, sel):
     for row in MENU_ROWS:
         num = str(i + 1)
         if i == sel:
-            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "— " + row[1] + CX)
+            print(" " + CY + "> " + num + ". " + CB + row[0] + CX + " " + CD + "- " + row[1] + CX)
         else:
-            print(" " + CD + "  " + num + ". " + row[0] + " — " + row[1] + CX)
+            print(" " + CD + "  " + num + ". " + row[0] + " - " + row[1] + CX)
         i = i + 1
 
 
@@ -1688,12 +1768,12 @@ def brain_intro(facts, name):
     who = name if name != "" else "this person"
     lines = []
     lines.append(hr())
-    lines.append("  " + CY + CB + "THE BRAIN" + CX + CD + " — i read every finding about " + CX + CY + who + CX + CD + ", ask me what to do with it" + CX)
+    lines.append("  " + CY + CB + "THE BRAIN" + CX + CD + " - i read every finding about " + CX + CY + who + CX + CD + ", ask me what to do with it" + CX)
     lines.append(hr())
     opts = brain_options(facts)
     i = 1
     for r in opts:
-        lines.append("  " + CY + str(i) + "." + CX + " " + CW + r[0] + CX + CD + " — " + r[1] + CX)
+        lines.append("  " + CY + str(i) + "." + CX + " " + CW + r[0] + CX + CD + " - " + r[1] + CX)
         i = i + 1
     lines.append("  " + CD + "pick a number 1-7 (like 3), or " + CX + CY + "q" + CX + CD + " to leave the brain" + CX)
     lines.append("  " + CD + "outside the brain you can also just ask me things: " + CX + CY + "ask <question>" + CX)
@@ -1730,7 +1810,7 @@ def brain_answer(pick, facts, name, files):
         if facts["shapes_known"] > 0:
             lines.append("  " + CD + "on top of that " + CX + CG + str(facts["shapes_known"]) + CX + CD + " guessed username shape(s) are already confirmed in the data, so the naming pattern is real and predictable" + CX)
         if len(facts["sites_list"]) >= 3 and len(facts["emails"]) > 0:
-            lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a wide, findable trail — sites, mail and a repeating handle pattern" + CX)
+            lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a wide, findable trail - sites, mail and a repeating handle pattern" + CX)
         else:
             lines.append("  " + CD + "in short: " + CX + CW + who + CX + CD + " leaves a thin trail, more digging is needed before the picture is solid" + CX)
     if pick == 2:
@@ -1748,7 +1828,7 @@ def brain_answer(pick, facts, name, files):
         advice["dork surface"] = "those saved dork hits are ready-made searches about them, one paste away for anybody"
         advice["identity spread"] = "the same handle pattern everywhere makes cross-site linking trivial, breaking the pattern helps"
         for r in ranked:
-            lines.append("  " + CW + r[0].ljust(16) + CX + CD + str(r[1]) + "/" + str(r[2]) + " — " + r[3] + CX)
+            lines.append("  " + CW + r[0].ljust(16) + CX + CD + str(r[1]) + "/" + str(r[2]) + " - " + r[3] + CX)
             lines.append("      " + CD + "what it means: " + CX + CY + advice.get(r[0], "keep an eye on it") + CX)
         lines.append("  " + CD + "all together that is " + CX + CB + str(total) + "/100" + CX)
         if total >= 50:
@@ -1772,7 +1852,7 @@ def brain_answer(pick, facts, name, files):
             step = step + 1
             did = True
         if len(facts["phones"]) == 0 and len(facts["sites_list"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "no phone on record — profile pages on " + CX + CY + facts["sites_list"][0] + CX + CD + " often hold one, read them closely" + CX)
+            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "no phone on record - profile pages on " + CX + CY + facts["sites_list"][0] + CX + CD + " often hold one, read them closely" + CX)
             step = step + 1
             did = True
         if len(facts["links_list"]) == 0:
@@ -1780,7 +1860,7 @@ def brain_answer(pick, facts, name, files):
             step = step + 1
             did = True
         if len(facts["events"]) > 0:
-            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "the timeline is thin — archive.org snapshots of the found profiles can add older history" + CX)
+            lines.append("  " + CG + str(step) + "." + CX + " " + CD + "the timeline is thin - archive.org snapshots of the found profiles can add older history" + CX)
             step = step + 1
             did = True
         lines.append("  " + CG + str(step) + "." + CX + " " + CD + "rerun " + CX + CY + "risk" + CX + CD + " after each new find and watch the score move, that tells you if the find was real" + CX)
@@ -1792,7 +1872,7 @@ def brain_answer(pick, facts, name, files):
         if len(facts["emails"]) > 0:
             lines.append("  " + CD + "- the mail(s) on record can be sent removal/deindex requests, and new signups should use an alias nobody can tie back" + CX)
         if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail, good instinct — keep signup mail separate from real mail" + CX)
+            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail, good instinct - keep signup mail separate from real mail" + CX)
         if len(facts["sites_list"]) > 0:
             lines.append("  " + CD + "- each of the " + str(len(facts["sites_list"])) + " site(s) is a profile that can go private, strip personal fields and drop the dead ones" + CX)
         if len(facts["phones"]) > 0:
@@ -1802,7 +1882,7 @@ def brain_answer(pick, facts, name, files):
         if len(facts["events"]) > 3:
             lines.append("  " + CD + "- the record shows steady activity, spacing it out and mixing devices blurs the trail" + CX)
         lines.append("  " + CD + "- and in your own folder: " + CX + CY + "dups" + CX + CD + " finds double files, keeping one copy is less to leak" + CX)
-        lines.append("  " + CD + "note: that is the defensive read — the same map works for protecting yourself" + CX)
+        lines.append("  " + CD + "note: that is the defensive read - the same map works for protecting yourself" + CX)
     if pick == 5:
         events = facts["events"]
         lines.append(section("5. the story so far"))
@@ -1853,7 +1933,7 @@ def brain_answer(pick, facts, name, files):
         lines.append(section("6. what looks suspicious"))
         flags = 0
         if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail — throwaway identity on purpose, worth a closer look" + CX)
+            lines.append("  " + CRD + "- " + ", ".join(facts["burners"]) + " is burner mail - throwaway identity on purpose, worth a closer look" + CX)
             flags = flags + 1
         if facts["odd"] > 0:
             lines.append("  " + CYL + "- " + str(facts["odd"]) + " odd thing(s) were noted during the sweeps, odd usually means resurfaced or ghost content" + CX)
@@ -1865,13 +1945,13 @@ def brain_answer(pick, facts, name, files):
             lines.append("  " + CYL + "- " + str(facts["nfiles"]) + " files and zero connections: check you are not mixing two different people" + CX)
             flags = flags + 1
         if facts["shapes_fresh"] > 10:
-            lines.append("  " + CYL + "- " + str(facts["shapes_fresh"]) + " fresh shapes is a lot — if some already exist on sites, someone may be copying the identity" + CX)
+            lines.append("  " + CYL + "- " + str(facts["shapes_fresh"]) + " fresh shapes is a lot - if some already exist on sites, someone may be copying the identity" + CX)
             flags = flags + 1
         if facts["deep_dates"] > 0 and len(facts["events"]) == 0:
             lines.append("  " + CYL + "- dates hide in the values but no timed events exist, the history is there, just unlabeled" + CX)
             flags = flags + 1
         if flags == 0:
-            lines.append("  " + CG + "nothing jumps out, the picture is clean — no burners, no gaps, no ghosts" + CX)
+            lines.append("  " + CG + "nothing jumps out, the picture is clean - no burners, no gaps, no ghosts" + CX)
         else:
             lines.append("  " + CD + str(flags) + " thing(s) worth a second look, listed above" + CX)
     if pick == 7:
@@ -1890,7 +1970,7 @@ def brain_answer(pick, facts, name, files):
 def report_lines(facts, name, files):
     who = name if name != "" else "unknown"
     rep = []
-    rep.append("FULL RESEARCH REPORT — " + who)
+    rep.append("FULL RESEARCH REPORT - " + who)
     rep.append("written by the brain on " + time.strftime("%Y-%m-%d %H:%M:%S"))
     rep.append("")
     rep.append("[profile]")
@@ -2332,7 +2412,7 @@ def run_pilot(name, files):
     print(" " + CW + "the missions:" + CX)
     i = 1
     for m in PILOT_MISSIONS:
-        print(" " + CY + str(i) + "." + CX + " " + CW + m[0] + CX + CD + " — " + m[1] + CX)
+        print(" " + CY + str(i) + "." + CX + " " + CW + m[0] + CX + CD + " - " + m[1] + CX)
         i = i + 1
     print()
     while True:
@@ -2408,7 +2488,7 @@ def run_pilot(name, files):
         i = 0
         for s in steps:
             i = i + 1
-            print(" " + CY + "[pilot]" + CX + " " + CW + "step " + str(i) + "/" + str(len(steps)) + CX + CD + " — " + s["say"] + CX)
+            print(" " + CY + "[pilot]" + CX + " " + CW + "step " + str(i) + "/" + str(len(steps)) + CX + CD + " - " + s["say"] + CX)
             try:
                 out = pilot_do_step(s, cur, held)
             except Exception as e:
@@ -2431,7 +2511,7 @@ def run_pilot(name, files):
         print(" " + CG + "[pilot] mission done." + CX + " " + CD + "everything i found is saved where research always saves it." + CX)
         print()
         if got_brain is not None:
-            print(" " + CD + "[pilot] and since research ran, the brain takes over now —" + CX)
+            print(" " + CD + "[pilot] and since research ran, the brain takes over now -" + CX)
             print(" " + CD + "it answers questions about everything i just did. 1-7, or q to skip." + CX)
             print()
             run_brain(got_brain[0], got_brain[1], got_brain[2])
@@ -2547,7 +2627,7 @@ def ask_lines(qtext, name, files):
         lines.append(section("the phone picture"))
         if len(facts["phones"]) == 0:
             lines.append("  " + CD + "no phone anywhere in the files yet" + CX)
-            lines.append("  " + CD + "they hide on profile pages — " + CX + CY + "hunt <username>" + CX + CD + " and read the titles, or " + CX + CY + "peek --file <n>" + CX + CD + " a sweep file" + CX)
+            lines.append("  " + CD + "they hide on profile pages - " + CX + CY + "hunt <username>" + CX + CD + " and read the titles, or " + CX + CY + "peek --file <n>" + CX + CD + " a sweep file" + CX)
             return lines
         lines.append("  " + CD + "on record: " + CX + CG + ", ".join(facts["phones"][:4]) + CX)
         lines.append("  " + CD + "a number is the loudest identifier a person can leak, " + CX + CY + "link <number> <other thing>" + CX + CD + " traces where it overlaps" + CX)
@@ -2559,7 +2639,7 @@ def ask_lines(qtext, name, files):
             return lines
         lines.append("  " + CD + "the name answered on " + CX + CY + str(len(facts["sites"])) + CX + CD + " platform(s): " + CX + CG + ", ".join(facts["sites"][:8]) + CX)
         if len(facts["sites"]) >= 4:
-            lines.append("  " + CD + "that's a wide print — same handle in many yards means the handle is the identity" + CX)
+            lines.append("  " + CD + "that's a wide print - same handle in many yards means the handle is the identity" + CX)
         lines.append("  " + CD + "older copies live in the archive: " + CX + CY + "wayback <profile url>" + CX + CD + " in the terminal" + CX)
         return lines
     if "who" in q or "name" in q or "identity" in q:
@@ -2613,7 +2693,7 @@ def ask_lines(qtext, name, files):
     if "many" in q or "much" in q or "count" in q or "how big" in q:
         lines.append(section("the size of it"))
         total = len(facts["names"]) + len(facts["users"]) + len(facts["emails"]) + len(facts["phones"]) + len(facts["sites"]) + len(facts["links"]) + len(facts["events"])
-        lines.append("  " + CD + "all together: " + CX + CG + CB + str(total) + CX + CD + " bit(s) — " + str(len(facts["sites"])) + " sites, " + str(len(facts["emails"])) + " mail, " + str(len(facts["phones"])) + " phone, " + str(len(facts["links"])) + " links, " + str(len(facts["events"])) + " events" + CX)
+        lines.append("  " + CD + "all together: " + CX + CG + CB + str(total) + CX + CD + " bit(s) - " + str(len(facts["sites"])) + " sites, " + str(len(facts["emails"])) + " mail, " + str(len(facts["phones"])) + " phone, " + str(len(facts["links"])) + " links, " + str(len(facts["events"])) + " events" + CX)
         lines.append("  " + CD + "drawn in bars: " + CX + CY + "stats" + CX)
         return lines
     if "next" in q or "should" in q or "plan" in q or "do now" in q:
@@ -2652,22 +2732,22 @@ def ask_lines(qtext, name, files):
         if len(facts["emails"]) > 0:
             lines.append("  " + CD + "mail on record: " + CX + CY + ", ".join(facts["emails"][:4]) + CX)
         if len(facts["burners"]) > 0:
-            lines.append("  " + CRD + "and one of them is throwaway — there's a realer identity behind it" + CX)
+            lines.append("  " + CRD + "and one of them is throwaway - there's a realer identity behind it" + CX)
         if len(facts["events"]) > 0:
             lines.append("  " + CD + "the record runs from " + CX + CYL + facts["events"][0][0] + CX + CD + " to " + CX + CYL + facts["events"][-1][0] + CX)
         rows2, total2 = risk_rows(files)
         if total2 > 0:
-            lines.append("  " + CD + "exposure sits at " + CX + CB + str(total2) + "/100" + CX + CD + " — " + CY + "risk" + CX + CD + " draws it, " + CY + "insight" + CX + CD + " reads it" + CX)
+            lines.append("  " + CD + "exposure sits at " + CX + CB + str(total2) + "/100" + CX + CD + " - " + CY + "risk" + CX + CD + " draws it, " + CY + "insight" + CX + CD + " reads it" + CX)
         gist = ", a wide findable trail worth a closer look"
         if len(facts["sites"]) < 3:
-            gist = ", a thin trail so far — more tools, more files"
+            gist = ", a thin trail so far - more tools, more files"
         lines.append("  " + CD + "in one sentence: " + CX + CW + who + CX + CD + gist + CX)
         return lines
     lines.append(section("ask"))
     lines.append("  " + CD + "that one i can't map to the data. what i can answer:" + CX)
     lines.append("    " + CD + "who they are * what emails / phones / sites * what happened when" + CX)
     lines.append("    " + CD + "how exposed * what smells * how much data * what to do next" + CX)
-    lines.append("  " + CD + "or just: " + CX + CY + "ask everything you know about bob" + CX + CD + " — i'll summarize" + CX)
+    lines.append("  " + CD + "or just: " + CX + CY + "ask everything you know about bob" + CX + CD + " - i'll summarize" + CX)
     return lines
 
 
@@ -2675,18 +2755,18 @@ def insight_lines(name, files):
     who = who_of(name, files, "this person")
     facts = quick_facts(files)
     lines = []
-    lines.append(section("insight — what i see in the data"))
+    lines.append(section("insight - what i see in the data"))
     nobs = 0
     if len(facts["burners"]) > 0:
-        lines.append("  " + CY + "* " + CX + CD + "there's throwaway mail on record (" + CX + CY + ", ".join(facts["burners"]) + CX + CD + ") — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + "there's throwaway mail on record (" + CX + CY + ", ".join(facts["burners"]) + CX + CD + ") - so what" + CX)
         lines.append("      " + CD + "people use burners for a reason. somewhere there's a realer inbox tied to the realer name" + CX)
         nobs = nobs + 1
     if len(facts["users"]) == 1 and len(facts["sites"]) >= 3:
-        lines.append("  " + CY + "* " + CX + CD + facts["users"][0] + CX + CD + " walks the same handle across " + str(len(facts["sites"])) + " platforms — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + facts["users"][0] + CX + CD + " walks the same handle across " + str(len(facts["sites"])) + " platforms - so what" + CX)
         lines.append("      " + CD + "consistency is searchable. one handle is one identity, and one identity is easy to follow or copy" + CX)
         nobs = nobs + 1
     if len(facts["sites"]) > 0 and len(facts["emails"]) == 0:
-        lines.append("  " + CY + "* " + CX + CD + "platforms answered but not one email surfaced — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + "platforms answered but not one email surfaced - so what" + CX)
         lines.append("      " + CD + "the mail is either carefully kept off-profiles or buried in one page worth reading closely" + CX)
         nobs = nobs + 1
     conns = {}
@@ -2695,11 +2775,11 @@ def insight_lines(name, files):
     except Exception:
         conns = {}
     if len(facts["sites"]) + len(facts["emails"]) > 0 and len(conns) == 0:
-        lines.append("  " + CY + "* " + CX + CD + "nothing in the files overlaps — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + "nothing in the files overlaps - so what" + CX)
         lines.append("      " + CD + "these records may not be one person. don't merge them into one story yet" + CX)
         nobs = nobs + 1
     if len(conns) > 0:
-        lines.append("  " + CY + "* " + CX + CD + str(len(conns)) + " shared identifier(s) tie the files together — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + str(len(conns)) + " shared identifier(s) tie the files together - so what" + CX)
         lines.append("      " + CD + "this is one person seen from several angles, each angle fills a gap in the others" + CX)
         nobs = nobs + 1
     shapes = {}
@@ -2714,31 +2794,31 @@ def insight_lines(name, files):
         known = known + len(shapes[nm].get("known", []))
         fresh = fresh + len(shapes[nm].get("fresh", []))
     if known > 0:
-        lines.append("  " + CY + "* " + CX + CD + str(known) + " guessed username shape(s) already exist in the data — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + str(known) + " guessed username shape(s) already exist in the data - so what" + CX)
         lines.append("      " + CD + "the naming pattern is real. new platforms will likely carry the same pattern, try the " + str(fresh) + " fresh one(s)" + CX)
         nobs = nobs + 1
     if facts["odd"] > 0:
-        lines.append("  " + CY + "* " + CX + CD + str(facts["odd"]) + " odd sweep result(s) — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + str(facts["odd"]) + " odd sweep result(s) - so what" + CX)
         lines.append("      " + CD + "blocked pages and weird codes usually sit where the interesting profiles used to be" + CX)
         nobs = nobs + 1
     newest = ""
     if len(facts["events"]) > 0:
         newest = facts["events"][-1][0][:10]
     if newest != "":
-        lines.append("  " + CY + "* " + CX + CD + "the newest record is from " + CX + CYL + newest + CX + CD + " — so what" + CX)
+        lines.append("  " + CY + "* " + CX + CD + "the newest record is from " + CX + CYL + newest + CX + CD + " - so what" + CX)
         lines.append("      " + CD + "everything after that day is unwritten. fresh sweeps are the only way forward" + CX)
         nobs = nobs + 1
     if nobs == 0:
         lines.append("  " + CD + "honest answer: too little data to see anything. feed me files first" + CX)
         return lines
-    lines.append("  " + CD + "the one move that helps most right now: " + CX + CY + "plan" + CX + CD + " — i'll write the exact commands" + CX)
+    lines.append("  " + CD + "the one move that helps most right now: " + CX + CY + "plan" + CX + CD + " - i'll write the exact commands" + CX)
     return lines
 
 
 def trust_lines(name, files):
     facts = quick_facts(files)
     lines = []
-    lines.append(section("trust — how solid every fact is"))
+    lines.append(section("trust - how solid every fact is"))
     checks = []
     for kind, pile in (("name", facts["names"]), ("username", facts["users"]), ("email", facts["emails"]), ("phone", facts["phones"]), ("site", facts["sites"])):
         for v in pile:
@@ -2764,7 +2844,7 @@ def trust_lines(name, files):
         lines.append("  " + CD + c[0].ljust(9) + CX + CW + c[1][:34].ljust(34) + CX + CD + str(c[2]) + " file(s) back it" + CX + "  " + word)
     lines.append("  " + CD + "read: " + CX + CG + str(solid) + CX + CD + " fact(s) stand on two or more files, " + CX + CYL + str(shaky) + CX + CD + " rest on one" + CX)
     if shaky > 0:
-        lines.append("  " + CD + "single-source facts are hints, not answers — corroborate before you build on them" + CX)
+        lines.append("  " + CD + "single-source facts are hints, not answers - corroborate before you build on them" + CX)
         lines.append("  " + CD + "the fix is boring and works: run the same hunt again with more tools, count what repeats" + CX)
     return lines
 
@@ -2819,7 +2899,7 @@ def link_trace(text, files):
                 lines.append("      " + CD + fname + " ties through: " + CX + CG + ", ".join(ties[:5]) + CX)
         lines.append("  " + CD + "read: " + CX + CW + a + CX + CD + " and " + CX + CW + b + CX + CD + " sit in the same record, that's a real bridge" + CX)
     else:
-        lines.append("  " + CYL + "they never share a file — no bridge in what i hold" + CX)
+        lines.append("  " + CYL + "they never share a file - no bridge in what i hold" + CX)
         lines.append("  " + CD + "that's not proof of nothing, it's proof of nothing yet. search both together:" + CX)
         lines.append("      " + CY + "in the terminal: web \"" + a + "\" \"" + b + "\"" + CX)
     return lines
@@ -2829,7 +2909,7 @@ def plan_lines(name, files):
     who = who_of(name, files, "the target")
     facts = quick_facts(files)
     lines = []
-    lines.append(section("the plan — ready to paste, in order"))
+    lines.append(section("the plan - ready to paste, in order"))
     lines.append("  " + CD + "these run in the terminal (Main.py). each one feeds the next:" + CX)
     n2 = 1
     if len(facts["users"]) > 0:
@@ -2906,11 +2986,12 @@ EXPLAINS = {
     "whois": ["registration doors for a domain", "when the site itself is the clue"],
     "dossier": ["writes identity, trust, exposure, timeline and next moves into one txt file", "when you want everything in one handable file"],
     "alias": ["forges username shapes from a name and checks which already exist in the data", "when the exact handle is a dead end"],
-    "why": ["the real brain reads every file and explains what it all means", "when you want the why, not just the what"],
-    "story": ["the real brain turns the timeline into a narrative", "when you want to hear what happened"],
-    "brief": ["five tight lines on the target from the real brain", "when you want the fastest honest summary"],
-    "chat": ["back-and-forth talk with the real brain, it remembers the thread", "when one-shot answers are not enough"],
+    "why": ["reads every file and explains what it all means", "when you want the why, not just the what"],
+    "story": ["turns the timeline into a narrative", "when you want to hear what happened"],
+    "brief": ["five tight lines on the target, the fastest honest summary", "when you want the fastest honest summary"],
+    "chat": ["back-and-forth talk that remembers the thread", "when one-shot answers are not enough"],
     "probe": ["sends the handles and mail to osint.py and receives live records back", "when you want fresh data without leaving ai mode"],
+    "report": ["collects every json about the target, gets the analysis written, builds one html page", "when you want the findings as a web report you can open or send"],
 }
 
 
@@ -2918,7 +2999,7 @@ def explain_lines(text):
     lines = []
     t = text.strip().lower()
     if t == "":
-        lines.append(section("explain — what things are for"))
+        lines.append(section("explain - what things are for"))
         lines.append("  " + CD + "ask about any command: " + CX + CY + "explain risk" + CX)
         keys = sorted(EXPLAINS)
         line = "  "
@@ -2936,7 +3017,7 @@ def explain_lines(text):
         lines.append("  " + CYL + "no idea what \"" + t + "\" is. " + CX + CY + "explain" + CX + CYL + " alone lists what i can explain" + CX)
         return lines
     e = EXPLAINS[t]
-    lines.append(section("explain — " + t))
+    lines.append(section("explain - " + t))
     lines.append("  " + CD + "what: " + CX + CW + e[0] + CX)
     lines.append("  " + CD + "when: " + CX + CG + e[1] + CX)
     return lines
@@ -2947,7 +3028,7 @@ def profile_lines(name, files):
     facts = quick_facts(files)
     lines = []
     lines.append(hr())
-    lines.append("  " + CY + CB + "THE PROFILE — " + who + CX + CD + "  one read: facts, trust, meaning" + CX)
+    lines.append("  " + CY + CB + "THE PROFILE - " + who + CX + CD + "  one read: facts, trust, meaning" + CX)
     lines.append(hr())
     if len(facts["names"]) > 0:
         lines.append("  " + CD + "name(s)     " + CX + CG + ", ".join(facts["names"]) + CX)
@@ -2984,11 +3065,11 @@ def profile_lines(name, files):
             lines.append("  " + CD + "read        " + CX + CYL + "mostly single-source, corroborate before trusting" + CX)
     lines.append("")
     if len(facts["burners"]) > 0:
-        lines.append("  " + CRD + "watch it    " + CX + CD + "throwaway mail in the mix — the real identity hides elsewhere" + CX)
+        lines.append("  " + CRD + "watch it    " + CX + CD + "throwaway mail in the mix - the real identity hides elsewhere" + CX)
     if len(facts["sites"]) >= 3:
-        lines.append("  " + CY + "the gist    " + CX + CD + "same handle in many yards — the handle IS the identity, follow it" + CX)
+        lines.append("  " + CY + "the gist    " + CX + CD + "same handle in many yards - the handle IS the identity, follow it" + CX)
     else:
-        lines.append("  " + CY + "the gist    " + CX + CD + "thin trail so far — " + CY + "plan" + CX + CD + " writes the exact next commands" + CX)
+        lines.append("  " + CY + "the gist    " + CX + CD + "thin trail so far - " + CY + "plan" + CX + CD + " writes the exact next commands" + CX)
     lines.append("  " + CD + "deeper      " + CX + CY + "trust" + CX + CD + " grades every fact, " + CX + CY + "insight" + CX + CD + " explains the why" + CX)
     return lines
 
@@ -3013,14 +3094,14 @@ def dossier_lines(text, files):
     who = who_of(arg, files)
     facts = quick_facts(files)
     lines = []
-    lines.append(section("dossier — " + who))
+    lines.append(section("dossier - " + who))
     rows, total = risk_rows(files)
     nbits = len(facts["names"]) + len(facts["users"]) + len(facts["emails"]) + len(facts["phones"]) + len(facts["sites"]) + len(facts["links"]) + len(facts["events"])
     if nbits == 0:
         lines.append("  " + CYL + "nothing to write yet, the files hold no osint. collect things in the terminal first" + CX)
         return lines
     rep = []
-    rep.append("OSINT DOSSIER — " + who)
+    rep.append("OSINT DOSSIER - " + who)
     rep.append("built by the ai on " + time.strftime("%Y-%m-%d %H:%M:%S"))
     rep.append("")
     rep.append("[identity]")
@@ -3045,7 +3126,7 @@ def dossier_lines(text, files):
                     src = src + 1
             if src >= 2:
                 solid = solid + 1
-            rows_t.append(kind + " " + v + " — " + str(src) + " file(s) back it")
+            rows_t.append(kind + " " + v + " - " + str(src) + " file(s) back it")
     rep.append("[trust] " + str(solid) + "/" + str(checks) + " fact(s) backed by two or more files")
     for r2 in rows_t[:15]:
         rep.append("  " + r2)
@@ -3062,7 +3143,7 @@ def dossier_lines(text, files):
     if len(facts["events"]) > 15:
         rep.append("  ... and " + str(len(facts["events"]) - 15) + " more")
     rep.append("")
-    rep.append("[next moves — paste these in the terminal]")
+    rep.append("[next moves - paste these in the terminal]")
     n2 = 1
     if len(facts["users"]) > 0:
         rep.append("  " + str(n2) + ". hunt " + facts["users"][0])
@@ -3076,7 +3157,7 @@ def dossier_lines(text, files):
     if len(facts["names"]) > 0:
         rep.append("  " + str(n2) + ". deep " + facts["names"][0])
         n2 = n2 + 1
-    rep.append("  " + str(n2) + ". vault, then ai — pick all, i re-read everything")
+    rep.append("  " + str(n2) + ". vault, then ai - pick all, i re-read everything")
     rep.append("")
     rep.append("[caveats]")
     rep.append("a 200 status is a guess, not proof. every line here is a hint, not a verdict.")
@@ -3085,7 +3166,7 @@ def dossier_lines(text, files):
     lines.append("  " + CD + "the file holds: identity, trust grades, exposure score, timeline, next moves" + CX)
     lines.append("  " + CD + "bits on record: " + CX + CY + str(nbits) + CX + CD + ", exposure " + CX + CB + str(total) + "/100" + CX + CD + ", backed facts " + CX + CG + str(solid) + "/" + str(checks) + CX)
     if where != "":
-        lines.append("  " + CG + "written to " + CX + CY + where + CX + CD + " — plain text, safe to hand over" + CX)
+        lines.append("  " + CG + "written to " + CX + CY + where + CX + CD + " - plain text, safe to hand over" + CX)
     else:
         lines.append("  " + CYL + "couldn't write the file. folder read only?" + CX)
     lines.append("  " + CD + "want it explained instead of written? " + CX + CY + "insight" + CX + CD + " and " + CX + CY + "trust" + CX + CD + " read it all out" + CX)
@@ -3099,10 +3180,10 @@ def alias_lines(text, files):
         g = guess_target(files)
         if g == "":
             lines.append(section("alias forge"))
-            lines.append("  " + CD + "give me a name or handle: " + CX + CY + "alias bob" + CX + CD + " — or open files that carry one first" + CX)
+            lines.append("  " + CD + "give me a name or handle: " + CX + CY + "alias bob" + CX + CD + " - or open files that carry one first" + CX)
             return lines
         arg = g
-    lines.append(section("alias forge — " + arg))
+    lines.append(section("alias forge - " + arg))
     shapes = name_shapes(arg)
     hay = ""
     for fname, d in all_data(files):
@@ -3133,20 +3214,57 @@ def alias_lines(text, files):
         if len(fresh) > 5:
             lines.append("    " + CD + "... and " + str(len(fresh) - 5) + " more" + CX)
         lines.append("  " + CD + "or sweep several at once: " + CX + "search " + arg.replace(" ", "").lower() + " fast" + CX)
-    lines.append("  " + CD + "why: the exact handle finding nothing doesn't mean the person is absent — handle patterns repeat" + CX)
+    lines.append("  " + CD + "why: the exact handle finding nothing doesn't mean the person is absent - handle patterns repeat" + CX)
     return lines
+
+
+def report_text(name, files):
+    # the bridge report.py calls: data goes in, analysis text comes back
+    if llm_ready():
+        print(" " + CD + "[brain] writing the report analysis..." + CX)
+        got = llm_lines("write the analysis part of an intelligence report about this target. plain prose in short paragraphs, no markdown, no bullet lists. cover: who the person appears to be and how confident that is, where they are most exposed, how the files connect to each other, what is still missing, and the recommended next steps. quote the actual facts.", files)
+        if got != None:
+            return got.strip(), "deep read"
+    facts = quick_facts(files)
+    rows, total = risk_rows(files)
+    data = all_data(files)
+    who = name if name != "" else (facts["names"][0] if facts["names"] else "the target")
+    parts = []
+    p1 = "the research holds " + str(len(data)) + " file(s) about " + who + "."
+    if len(facts["sites"]) > 0:
+        p1 += " the trail shows up on " + ", ".join(facts["sites"][:6]) + (" and " + str(len(facts["sites"])) + " platform(s) altogether" if len(facts["sites"]) > 6 else "") + "."
+    else:
+        p1 += " no platform has answered yet."
+    if len(facts["users"]) > 0:
+        p1 += " the handles on record: " + ", ".join(facts["users"][:6]) + "."
+    parts.append(p1)
+    if total > 0:
+        ranked = sorted(rows, key=lambda r: -r[1])
+        parts.append("the exposure score is " + str(total) + "/100, and the widest open door is " + ranked[0][0] + " (" + str(ranked[0][1]) + "/" + str(ranked[0][2]) + "). " + ranked[0][3] + ".")
+    else:
+        parts.append("there is not enough scored data yet to say how exposed " + who + " is.")
+    gaps = []
+    if len(facts["emails"]) == 0:
+        gaps.append("no email turned up")
+    if len(facts["phones"]) == 0:
+        gaps.append("no phone turned up")
+    if len(facts["events"]) == 0:
+        gaps.append("no dated events on record")
+    parts.append("still missing: " + (", ".join(gaps) if gaps else "nothing obvious, the picture is fairly full") + ".")
+    parts.append("the next move: run more tools on the handles and mail on record, probe from ai mode for fresh records, and only then write the final word.")
+    return "\n\n".join(parts), "built-in read"
 
 
 def why_lines(name, files):
     if not llm_ready():
         out = insight_lines(name, files)
-        return [CD + "(no real brain here, the rule brain answered)" + CX] + out
-    print(" " + CD + "[brain] reading the whole pile with the real model, one moment..." + CX)
+        return [CD + "(deep read off, built-in answer)" + CX] + out
+    print(" " + CD + "[brain] reading the whole pile, one moment..." + CX)
     got = llm_lines("explain what all of this says about the person: who they seem to be, how solid each part is, where they are most exposed, what the connections between the files mean, and the sharpest next move. quote the actual facts.", files)
     if got == None:
         out = insight_lines(name, files)
-        return [CD + "(the brain call failed, the rule brain answered)" + CX] + out
-    return [section("the brain reads it all (" + LLM["model"] + ")")] + got.splitlines()
+        return [CD + "(deep read failed, built-in answer)" + CX] + out
+    return [section("the deep read")] + got.splitlines()
 
 
 def story_lines(name, files):
@@ -3154,25 +3272,25 @@ def story_lines(name, files):
         facts = quick_facts(files)
         fake = pick_facts({"timeline": {"events": facts["events"]}})
         fake["nfiles"] = len(all_data(files))
-        return [CD + "(no real brain here, the rule brain told it)" + CX] + brain_answer(5, fake, name, files)
+        return [CD + "(deep read off, built-in story)" + CX] + brain_answer(5, fake, name, files)
     print(" " + CD + "[brain] turning the timeline into a story, one moment..." + CX)
     got = llm_lines("tell the story of this investigation as a short narrative: what was looked at, in what order, what each find adds to the picture, and where the story is still unfinished. quote the dates and facts from the timeline.", files)
     if got == None:
         facts = quick_facts(files)
         fake = pick_facts({"timeline": {"events": facts["events"]}})
         fake["nfiles"] = len(all_data(files))
-        return [CD + "(the brain call failed, the rule brain told it)" + CX] + brain_answer(5, fake, name, files)
-    return [section("the story (" + LLM["model"] + ")")] + got.splitlines()
+        return [CD + "(deep read failed, built-in story)" + CX] + brain_answer(5, fake, name, files)
+    return [section("the story")] + got.splitlines()
 
 
 def brief_lines(name, files):
     if not llm_ready():
-        return [CD + "(no real brain here, the rule brain answered)" + CX] + profile_lines(name, files)
+        return [CD + "(deep read off, built-in briefing)" + CX] + profile_lines(name, files)
     print(" " + CD + "[brain] writing the briefing, one moment..." + CX)
     got = llm_lines("give a tight briefing: exactly five short lines, one fact per line, the most important things the data holds, then one final line naming the single best next move and why.", files)
     if got == None:
-        return [CD + "(the brain call failed, the rule brain answered)" + CX] + profile_lines(name, files)
-    return [section("the briefing (" + LLM["model"] + ")")] + got.splitlines()
+        return [CD + "(deep read failed, built-in briefing)" + CX] + profile_lines(name, files)
+    return [section("the briefing")] + got.splitlines()
 
 
 def chat_lines(text, files):
@@ -3193,7 +3311,7 @@ def chat_lines(text, files):
         return [CD + "[chat]" + CX + " " + CYL + LLM["why"] + CX]
     CHAT_HIST.append("user: " + msg)
     CHAT_HIST.append("brain: " + ans.strip()[:400])
-    return [CD + "[chat " + LLM["model"] + " turn " + str(len(CHAT_HIST) // 2) + "]" + CX] + ans.strip().splitlines()
+    return [CD + "[chat turn " + str(len(CHAT_HIST) // 2) + "]" + CX] + ans.strip().splitlines()
 
 
 def probe_run(name, files):
@@ -3238,6 +3356,28 @@ def probe_run(name, files):
     return lines, rec
 
 
+def load_report():
+    try:
+        import importlib.util
+        exact = os.path.join(os.path.dirname(os.path.abspath(__file__)), "report.py")
+        spec = importlib.util.spec_from_file_location("osintreport", exact)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+def report_here(name, files):
+    mod = load_report()
+    if mod == None or not hasattr(mod, "build"):
+        return [CD + "[report]" + CX + " " + CYL + "report.py is not sitting next to AI.py, can't build the web report" + CX]
+    try:
+        return mod.build(name, files)
+    except Exception as e:
+        return [CD + "[report]" + CX + " " + CYL + "the build tripped (" + str(e) + ")" + CX]
+
+
 def run_cmd(text, files, name=""):
     t = text.strip().lower()
     if t == "":
@@ -3272,10 +3412,10 @@ def run_cmd(text, files, name=""):
         cut = 2 if (t == "a" or t.startswith("a ")) else 3
         q = text.strip()[cut:]
         if q != "" and llm_ready():
-            print(" " + CD + "[brain] thinking with the real model..." + CX)
+            print(" " + CD + "[brain] thinking..." + CX)
             got = llm_lines("answer this question about the target using only the facts above, and quote the facts you rely on: " + q, files)
             if got != None:
-                return {"lines": [section("ask (" + LLM["model"] + ")")] + got.splitlines(), "name": None, "files": None}
+                return {"lines": [section("ask")] + got.splitlines(), "name": None, "files": None}
         return {"lines": ask_lines(q, name, files), "name": None, "files": None}
     if t in ("why", "understand", "analyze deep"):
         return {"lines": why_lines(name, files), "name": None, "files": None}
@@ -3291,6 +3431,8 @@ def run_cmd(text, files, name=""):
         if rec != None:
             out["files"] = files + [rec]
         return out
+    if t == "report" or t.startswith("report "):
+        return {"lines": report_here(name, files), "name": None, "files": None}
     if t in ("insight", "observations", "think"):
         return {"lines": insight_lines(name, files), "name": None, "files": None}
     if t in ("profile", "analyze"):
@@ -3337,7 +3479,7 @@ def run_mode(names, payload=None):
     if payload != None and type(payload) == dict:
         handed = {"name": "(handed over from easy mode, full run for " + str(payload.get("target", "?")) + ")", "data": payload, "ok": True, "error": ""}
         files = [handed] + files
-        lines = lines + [CD + "[send]" + CX + " " + CG + "osint.py handed its whole run over in person: " + CX + CY + str(payload.get("target", "?")) + CX + CG + " (" + str(len(payload.get("site_hits", []))) + " profile hits, " + str(len(payload.get("web", []))) + " links, " + str(len(payload.get("deep", []))) + " api records) — it's file 1 here" + CX]
+        lines = lines + [CD + "[send]" + CX + " " + CG + "osint.py handed its whole run over in person: " + CX + CY + str(payload.get("target", "?")) + CX + CG + " (" + str(len(payload.get("site_hits", []))) + " profile hits, " + str(len(payload.get("web", []))) + " links, " + str(len(payload.get("deep", []))) + " api records) - it's file 1 here" + CX]
     for ln in lines:
         print(" " + ln)
     print()
