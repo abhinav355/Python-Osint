@@ -1469,22 +1469,38 @@ def target_of(a, res):
              (answer_list(a, "emails")[0].split("@")[0] if answer_list(a, "emails") else "")]
     return next((x for x in cands if x != ""), "target")
 
+def tagged_text(d):
+    try:
+        txt = json.dumps(d, indent=2, ensure_ascii=False, default=str)
+    except Exception:
+        txt = json.dumps(d, indent=2, default=str)
+    lines = txt.split("\n")
+    if len(lines) > 1 and '"target"' in lines[1]:
+        lines[0] = "{" + lines[1].strip()
+        lines.pop(1)
+    return "\n".join(lines)
+
 def save_all(payload):
     files = []
     stamp = str(datetime.datetime.now())[:16]
+    tgt = str(payload.get("target", "") or "target")
     aname, rname = "easy_answers.json", "easy_osint_" + safe_name(payload.get("target", "target")) + ".json"
     payload["files"] = [aname, rname]
     payload["when"] = stamp
     try:
         f = open(aname, "w", encoding="utf-8")
-        json.dump({"when": stamp, "target": payload["target"], "answers": payload["answers"]}, f, indent=2, ensure_ascii=False)
+        f.write(tagged_text({"target": tgt, "when": stamp, "answers": payload["answers"]}))
         f.close()
         files.append(aname)
     except:
         print(" " + RD + "couldnt write " + aname + ", folder read only?" + R)
     try:
+        out = {"target": tgt}
+        for k, v in payload.items():
+            if k != "target":
+                out[k] = v
         f = open(rname, "w", encoding="utf-8")
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+        f.write(tagged_text(out))
         f.close()
         files.append(rname)
         print(" " + tag("ok") + " saved " + C + rname + R + D + " (ai mode reads this one) and " + C + aname + R)
@@ -1513,23 +1529,23 @@ def probe_data(a):
         d = json_get("https://api.github.com/users/" + h)
         if d != None and d.get("message") == None:
             out["deep"].append({"site": "github", "handle": h, "name": d.get("name"), "loc": d.get("location"), "repos": d.get("public_repos"), "since": str(d.get("created_at", ""))[:10]})
-            out["deep"].append({"site": "github", "handle": h, "name": d.get("name"), "loc": d.get("location"), "repos": d.get("public_repos"), "since": str(d.get("created_at", ""))[:10]})
+        time.sleep(random.randint(2, 4) / 10)
         d = json_get("https://www.reddit.com/user/" + h + "/about.json")
         if d != None and (d.get("data") or {}).get("id"):
             out["deep"].append({"site": "reddit", "handle": h, "karma": d["data"].get("total_karma")})
-            out["deep"].append({"site": "reddit", "handle": h, "karma": d["data"].get("total_karma")})
+        time.sleep(random.randint(2, 4) / 10)
         d = json_get("https://mastodon.social/api/v1/accounts/lookup?acct=" + h)
         if d != None and d.get("id"):
             out["deep"].append({"site": "mastodon", "handle": h, "name": d.get("display_name"), "posts": d.get("statuses_count")})
-            out["deep"].append({"site": "mastodon", "handle": h, "name": d.get("display_name"), "posts": d.get("statuses_count")})
+        time.sleep(random.randint(2, 4) / 10)
         d = json_get("https://gitlab.com/api/v4/users?username=" + h)
         if d != None and isinstance(d, list) and len(d) > 0:
             out["deep"].append({"site": "gitlab", "handle": h, "name": d[0].get("name"), "state": d[0].get("state")})
-            out["deep"].append({"site": "gitlab", "handle": h, "name": d[0].get("name"), "state": d[0].get("state")})
+        time.sleep(random.randint(2, 4) / 10)
         d = json_get("https://api.chess.com/pub/player/" + h)
         if d != None and d.get("player_id"):
             out["deep"].append({"site": "chess", "handle": h, "name": d.get("name"), "title": d.get("title")})
-            out["deep"].append({"site": "chess", "handle": h, "name": d.get("name"), "title": d.get("title")})
+        time.sleep(random.randint(2, 4) / 10)
     for addr in [x.strip().lower() for x in answer_list(a, "emails")][:3]:
         if "@" not in addr:
             continue
@@ -1542,7 +1558,7 @@ def probe_data(a):
             brs = ((xb.get("breaches_summary") or {}).get("breaches")) or (xb.get("breaches") or [])
             rec["breaches"] = [str(x) for x in brs[:8]]
         out["mails"].append(rec)
-        out["mails"].append(rec)
+        time.sleep(random.randint(2, 4) / 10)
     return out
 
 def ai_handoff(files, payload=None):
@@ -1639,6 +1655,7 @@ def run_wizard():
     if len(res["extras"]) > 0:
         print(" " + D + "also saved: " + C + ", ".join(res["extras"]) + R)
     ai_handoff(files, payload)
+    print(" " + D + "want it as a web page? " + C + "webreport" + R + D + " here collects every json about " + C + payload.get("target", "the target") + R + D + " and builds one html report" + R)
     return payload
 
 if os.path.abspath(sys.argv[0]) == os.path.abspath(__file__):
