@@ -520,9 +520,15 @@ def tag(kind):
     return m[kind]
 
 def bar(n, total, w=24):
+    if total <= 0:
+        total = 1
     filled = int(round(w * n / total))
+    if filled > w:
+        filled = w
+    if filled < 0:
+        filled = 0
     pct = str(int(100 * n / total)).rjust(3)
-    return G + "" * filled + D + "*" * (w - filled) + R + D + " " + pct + "% * " + str(n) + "/" + str(total) + R
+    return G + "*" * filled + D + "*" * (w - filled) + R + D + " " + pct + "% * " + str(n) + "/" + str(total) + R
 
 def pick(items):
     return random.choice(items)
@@ -629,6 +635,7 @@ def helpcmd():
     kv("vault", D + "everything piles into " + C + "flint_vault.json" + R)
     kv("case", D + "a file per target: " + C + "case open/note/show/list/close" + R)
     kv("report", D + "the whole picture written to a txt: " + C + "report <target>" + R)
+    kv("webreport", D + "every json about a target -> brain -> one html page: " + C + "webreport <target>" + R)
     kv("history", D + "everything you ran this session" + R)
     kv("brief", D + "one screen of everything held" + R)
     sect("the smart half")
@@ -1391,7 +1398,7 @@ def step_sites(state):
         return
     u = state["words"][0].lstrip("@")
     if len(state["words"]) >= 2:
-        u = state["words"][0] + state["words"][1]
+        u = state["words"][0].lstrip("@") + state["words"][1].lstrip("@")
     pool = []
     for s in SITES:
         if s[0] in BIGSITES:
@@ -1488,7 +1495,7 @@ def deep_chart(state):
         n = counts[k]
         fill = int(round(24 * n / biggest))
         col = random.choice(DEEPPALETTE)
-        print("  " + col + k.ljust(8) + R + " " + col + ("" * fill) + R + D + ("*" * (24 - fill)) + R + " " + str(n))
+        print("  " + col + k.ljust(8) + R + " " + col + ("*" * fill) + R + D + ("*" * (24 - fill)) + R + " " + str(n))
     total = 0
     for k in counts:
         total = total + counts[k]
@@ -1502,7 +1509,7 @@ def deep_chart(state):
         fill = 0
         if total > 0:
             fill = int(round(40 * run / total))
-        print("  " + D + str(i).rjust(2) + R + " " + state["c3"] + ("" * fill) + R + D + ("*" * (40 - fill)) + R + " " + str(run))
+        print("  " + D + str(i).rjust(2) + R + " " + state["c3"] + ("*" * fill) + R + D + ("*" * (40 - fill)) + R + " " + str(run))
         i = i + 1
     print()
     print("  links in the bag: " + BOLD + str(len(state["links"])) + R)
@@ -1937,18 +1944,25 @@ def ai_mode(names):
     mod = None
     why = ""
     try:
-        import AI
-        mod = AI
+        import importlib.util
+        here = os.path.dirname(os.path.abspath(__file__))
+        exact = os.path.join(here, "AI.py")
+        if os.path.isfile(exact):
+            spec = importlib.util.spec_from_file_location("AI", exact)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
     except Exception as e:
+        mod = None
         why = str(e)
-    if mod == None:
+    if mod == None or not hasattr(mod, "run_mode"):
         try:
-            import ai
-            mod = ai
+            import AI
+            if hasattr(AI, "run_mode"):
+                mod = AI
         except Exception as e:
             why = str(e)
-    if mod == None:
-        print(" " + tag("warn") + " couldn't load AI.py (" + why + ")")
+    if mod == None or not hasattr(mod, "run_mode"):
+        print(" " + tag("warn") + " couldn't load AI.py (" + (why or "no run_mode in it") + ")")
         print(" " + D + "is it sitting next to Main.py? reading straight instead..." + R)
         for name in names:
             ai_read_one(name)
@@ -2025,6 +2039,18 @@ def cmd_ai(rest):
     ai_mode(names)
 
 
+def tagged_text(d):
+    try:
+        txt = json.dumps(d, indent=2, ensure_ascii=False, default=str)
+    except Exception:
+        txt = json.dumps(d, indent=2, default=str)
+    lines = txt.split("\n")
+    if len(lines) > 1 and '"target"' in lines[1]:
+        lines[0] = "{" + lines[1].strip()
+        lines.pop(1)
+    return "\n".join(lines)
+
+
 def save_results(rest):
     data = None
     for k in ("sweep", "phone", "email", "ip", "web", "deep"):
@@ -2034,6 +2060,17 @@ def save_results(rest):
     if data == None:
         print(" nothing to save yet, go run a search first")
         return
+    tag = "unknown"
+    if type(data) == dict:
+        for k in ("target", "name", "user", "addr", "q", "number"):
+            if data.get(k):
+                tag = str(data[k])
+                break
+    out = {"target": tag}
+    if type(data) == dict:
+        for k, v in data.items():
+            if k != "target":
+                out[k] = v
     if rest != "":
         fname = rest
     elif "user" in data:
@@ -2050,9 +2087,9 @@ def save_results(rest):
         fname = "osint_" + tstamp().replace(":", "") + ".json"
     try:
         f = open(fname, "w", encoding="utf-8")
-        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write(tagged_text(out))
         f.close()
-        print(" saved it all to " + G + fname + R)
+        print(" saved it all to " + G + fname + R + D + " — first line says whose it is" + R)
     except:
         print(" " + RD + "couldn't save that. folder read only? weird name? no idea" + R)
 
@@ -2443,6 +2480,32 @@ def cmd_case(rest):
         print()
         return
     print(" case what? open, note, show, list or close")
+
+
+def cmd_webreport(rest):
+    print()
+    rest = rest.strip()
+    try:
+        import importlib.util
+        here = os.path.dirname(os.path.abspath(__file__))
+        exact = os.path.join(here, "report.py")
+        spec = importlib.util.spec_from_file_location("osintreport", exact)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        print(" " + tag("warn") + " couldn't load report.py (" + str(e) + ")")
+        print(" " + D + "is it sitting next to Main.py?" + R)
+        print()
+        return
+    if not hasattr(mod, "run_mode"):
+        print(" " + tag("warn") + " report.py has no run_mode in it")
+        print()
+        return
+    try:
+        mod.run_mode([rest] if rest != "" else [])
+    except Exception as e:
+        print(" " + tag("warn") + " report.py loaded but crashed (" + str(e) + ")")
+        print()
 
 
 def cmd_report(rest):
@@ -3022,12 +3085,6 @@ def boot():
 
 
 def run_easy():
-    # the easy ai mode bridge. the contract with the two helpers:
-    #   osint.py  -> osint.run_wizard() asks the questions, builds and runs the plan,
-    #                saves the answers json itself, returns the payload dict
-    #                (or None if the user bailed)
-    #   report.py -> report.run_report(payload) writes the final report file
-    #                and returns its path ("" if it couldn't write)
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
@@ -3143,6 +3200,9 @@ def run():
 
             elif cmd == "report":
                 cmd_report(rest)
+
+            elif cmd in ("webreport", "webrep", "wr"):
+                cmd_webreport(rest)
 
             elif cmd == "pwned":
                 cmd_pwned(rest)
