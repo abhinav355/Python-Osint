@@ -1,32 +1,22 @@
-# Python-OSINT
+
+# Python OSINT
 
 <p align="center">
-  <img src="Prs.png" width="900">
+  <img src="Prs.png" width="850">
 </p>
 
-<h1 align="center">Python OSINT</h1>
+For stalking people.  
+~~stalking people~~ finding people... I mean public information. 💀
 
-<p align="center">
-  For stalking people.
-  <br>
-  I mean... finding publicly available information. I guess that's legal anyway.
-</p>
+So basically, I made an OSINT tool in Python that searches for publicly available information.
 
----
+It has an Easy AI Mode if you don't want to deal with commands, and a Manual Mode if you do.
 
-## What is this?
+I originally started this just to experiment with Python. Didn't expect to spend this much time on it, but here we are.
 
-So, I built an OSINT tool in Python.
+## Running it
 
-Basically, I wanted to make something that could search for publicly available information without having to open 50 different websites manually.
-
-It has two modes: Easy AI Mode and Manual Mode. You can either let the program guide you or do everything yourself.
-
-Also, I made it terminal-based because terminal art looks cool. That's it. That's the reason.
-
-## How to run it
-
-Download these four files and put them in the same folder:
+Download these files and put them in one folder:
 
 ```text
 Main.py
@@ -35,98 +25,58 @@ Ai.py
 report.py
 ```
 
-Install the dependency:
+Then run:
 
 ```bash
 pip install requests
-```
-
-Now run:
-
-```bash
 python Main.py
 ```
 
-And you're in.
+That's pretty much it.
 
 ## How to use
 
-When you launch it, you'll get two options:
+When it opens, choose:
 
-```text
-1. Easy AI Mode
-2. Manual Mode
-```
+- `1` Easy AI Mode
+- `2` Manual Mode
 
-**Easy AI Mode**
+In Easy Mode, answer the questions and let it do its thing.
 
-Press `1`. Answer the questions and let the program handle the research workflow. Pretty straightforward, nothing much to explain here.
+In Manual Mode, type commands. If you have no idea what you're doing, type `help`. I promise I didn't add it for decoration.
 
-**Manual Mode**
-
-Press `2`. You control everything through commands.
-
-And if you ever get stuck, just type:
-
-```text
-help
-```
-
-Seriously, even inside OSINT mode or deep mode, help is there to guide you.
-
-### Some commands
+## Commands
 
 | Command | What it does |
 |---|---|
-| `help` | Shows available commands |
-| `hunt` | Automatically detects a suitable command |
+| `hunt` | Finds a command for you |
 | `search` | Username search |
 | `email` | Email analysis |
 | `phone` | Phone analysis |
 | `web` | Web search |
-| `dork` | Google dorks |
-| `deep` | Deep research |
-| `wayback` | Archived information |
+| `dork` | Search engine dorks |
+| `deep` | Deeper research |
+| `wayback` | Old archived pages |
 | `vault` | Saved research |
-| `webreport` | Generates an HTML report |
-| `theme` | Changes terminal themes |
-| `doctor` | Checks the setup |
+| `webreport` | Makes an HTML report |
+| `theme` | Changes the terminal look |
+| `doctor` | Checks setup |
 
-## The report.html thing
+## The files
 
-When you're done with your research, you can generate an HTML report.
+- `Main.py` - The main program. Basically where everything starts.
+- `osint.py` - Handles the OSINT stuff.
+- `Ai.py` - AI analysis.
+- `report.py` - Turns the collected data into an HTML report.
 
-Just type:
+Built with Python, Requests, JSON, HTML and CSS.
 
-```text
-webreport target_name
-```
+## That's it.
 
-It creates an HTML file that you can open in your browser.
+Started as a small experiment. Turned into something I've spent way too much time on.
 
-I added this because looking at a huge amount of terminal output isn't exactly enjoyable. The report organizes the collected findings into something much easier to read.
-
-## How I made it
-
-I didn't want one gigantic Python file containing everything, so I split the project into four parts.
-
-- **Main.py:** The main interface. Handles the terminal, ASCII art, themes, commands and connects the other files.
-- **osint.py:** Handles the guided mode, questions, research plans and data collection.
-- **Ai.py:** Handles analysis of collected information, patterns, identities and connections.
-- **report.py:** Takes the collected JSON data and turns it into an HTML report.
-
-The project uses Python, Requests, JSON, HTML and CSS. There's also optional AI integration.
-
-## Why I made it
-
-Honestly, I wanted to build something interesting instead of just writing another basic Python calculator.
-
-I got to experiment with terminal interfaces, automation, OSINT, data handling and AI analysis while building it.
-
-And I think it turned out pretty cool.
-
----
+Still have things I want to add, but I'm pretty happy with how it's turning out.
 
 **Made by Abhinav**
-My lappy says love u <3
 
+*My laptop has suffered enough.*
